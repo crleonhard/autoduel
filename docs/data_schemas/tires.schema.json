@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"Tires","type":"object","required":["id","version","name","weight_adjustment","traction_multiplier","handling_modifier","durability","cost","availability_tier"]}

@@ -1,0 +1,1 @@
+{"speed_scale":0.5,"reference_weight":120,"weight_factor_min":0.75,"weight_factor_max":1.5,"brake":16,"coast":3,"reverse_max":20,"reverse_accel_factor":0.5,"turn_rate_deg":60,"handling_reference":75,"steer_full_speed":15,"steer_falloff":0.6,"grip":20,"slide_drag":10,"skid_minor_max":1.25,"skid_moderate_max":1.6,"skid_severe_max":2.0,"severe_steer_factor":0.5,"spinout_steps":10}

@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"Engine","type":"object","required":["id","version","name","weight","power","max_speed","reference_acceleration","electrical_supply","cost","availability_tier"]}

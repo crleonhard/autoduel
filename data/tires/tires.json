@@ -1,0 +1,5 @@
+[
+ {"id":"tires_standard","version":1,"name":"Standard Tires","weight_adjustment":0,"traction_multiplier":1.0,"handling_modifier":1.0,"durability":20,"cost":0,"availability_tier":1},
+ {"id":"tires_all_terrain","version":1,"name":"All-Terrain Tires","weight_adjustment":3,"traction_multiplier":1.05,"handling_modifier":1.05,"durability":22,"cost":2000,"availability_tier":2},
+ {"id":"tires_performance","version":1,"name":"Performance Tires","weight_adjustment":1,"traction_multiplier":1.1,"handling_modifier":1.1,"durability":16,"cost":2500,"availability_tier":2}
+]

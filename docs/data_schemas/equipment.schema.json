@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"Equipment","type":"object","required":["id","version","name","category","weight","cost","mount_points","power_demand","availability_tier","effect"]}

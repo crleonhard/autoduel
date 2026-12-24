@@ -1,0 +1,14 @@
+[
+ {"id":"wasp","version":1,"name":"Wasp","chassis_id":"chassis_compact","engine_id":"engine_performance","tire_id":"tires_performance","armor_id":"armor_steel",
+  "armor":{"front":12,"rear":8,"left":8,"right":8},
+  "weapons":[{"instance_id":"w1","catalog_id":"weapon_light_machine_gun","mount_location":"front"}],
+  "equipment":[{"instance_id":"e1","catalog_id":"equipment_smoke_dispenser","mount_location":"rear"}]},
+ {"id":"marauder","version":1,"name":"Marauder","chassis_id":"chassis_standard","engine_id":"engine_performance","tire_id":"tires_all_terrain","armor_id":"armor_steel",
+  "armor":{"front":20,"rear":14,"left":14,"right":14},
+  "weapons":[{"instance_id":"w1","catalog_id":"weapon_autocannon","mount_location":"front"},{"instance_id":"w2","catalog_id":"weapon_light_machine_gun","mount_location":"rear"}],
+  "equipment":[{"instance_id":"e1","catalog_id":"equipment_targeting_computer","mount_location":"internal"}]},
+ {"id":"marauder_rocket","version":1,"name":"Marauder (Rocket)","chassis_id":"chassis_standard","engine_id":"engine_performance","tire_id":"tires_all_terrain","armor_id":"armor_steel",
+  "armor":{"front":20,"rear":14,"left":14,"right":14},
+  "weapons":[{"instance_id":"w1","catalog_id":"weapon_rocket_launcher","mount_location":"front"},{"instance_id":"w2","catalog_id":"weapon_light_machine_gun","mount_location":"rear"}],
+  "equipment":[{"instance_id":"e1","catalog_id":"equipment_targeting_computer","mount_location":"internal"}]}
+]

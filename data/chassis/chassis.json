@@ -1,0 +1,4 @@
+[
+ {"id":"chassis_standard","version":1,"name":"Standard Chassis","weight":55,"max_loaded_weight":170,"structure":100,"handling":75,"dimensions":{"length":7,"width":3.5},"mount_capacity_total":8,"mount_capacity_by_location":{"front":3,"rear":2,"left":2,"right":2,"turret":2,"internal":2},"armor_limit_per_zone":60,"cost":3500,"availability_tier":1},
+ {"id":"chassis_compact","version":1,"name":"Compact Chassis","weight":35,"max_loaded_weight":125,"structure":70,"handling":85,"dimensions":{"length":6,"width":3},"mount_capacity_total":5,"mount_capacity_by_location":{"front":2,"rear":2,"left":1,"right":1,"turret":1,"internal":1},"armor_limit_per_zone":40,"cost":2200,"availability_tier":1}
+]

@@ -1,0 +1,17 @@
+{
+  "round_limit": 30,
+  "impact_divisor": 12000,
+  "min_impact_speed": 10,
+  "rearm_separation": 1.0,
+  "components": {
+    "front_weapon": [10, 20],
+    "engine": [25, 40],
+    "rear_item": [10, 20],
+    "tires": [15, 30]
+  },
+  "targeting_computer_fails_below": 50,
+  "engine_damaged_accel": 0.5,
+  "tires_damaged_traction": 0.5,
+  "tires_destroyed_traction": 0.25,
+  "weapon_damaged_accuracy_penalty": 0.15
+}

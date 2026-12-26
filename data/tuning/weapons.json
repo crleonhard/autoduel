@@ -1,0 +1,21 @@
+{
+  "round_steps": 60,
+  "arc_half_angle_deg": 45,
+  "close_fraction": 0.3333,
+  "long_fraction": 0.6667,
+  "close_bonus": 0.10,
+  "long_penalty": 0.15,
+  "slow_target_below": 25,
+  "slow_target_bonus": 0.10,
+  "fast_target_above": 45,
+  "fast_target_penalty": 0.10,
+  "target_skid_penalty": 0.15,
+  "own_skid_penalty": {"moderate": 0.10, "severe": 0.20, "spinout": 0.30},
+  "targeting_computer_bonus": 0.10,
+  "hit_min": 0.05,
+  "hit_max": 0.95,
+  "rocket_speed": 200,
+  "rocket_scatter_deg": 6,
+  "blast_radius": 12,
+  "smoke_penalty": 0.20
+}

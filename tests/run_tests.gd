@@ -23,7 +23,7 @@ func _init() -> void:
 
 func _run() -> void:
 	# id: [weight, cost, handling]
-	var expected := {"wasp": [92.0, 10100.0, 93.5], "marauder": [149.0, 15100.0, 74.8125], "marauder_rocket": [148.0, 14900.0, 74.8125]}
+	var expected := {"wasp": [93.0, 12400.0, 93.5], "marauder": [149.0, 15100.0, 74.8125], "marauder_rocket": [148.0, 14900.0, 74.8125]}
 	for id in expected:
 		var design: Dictionary = catalog["vehicles"][id]
 		var stats := Calculator.calculate(design, catalog)

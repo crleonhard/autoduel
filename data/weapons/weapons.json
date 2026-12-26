@@ -1,5 +1,6 @@
 [
  {"id":"weapon_light_machine_gun","version":1,"name":"Light Machine Gun","class":"direct_fire","weight":3,"cost":500,"mount_points":1,"power_demand":0,"damage":4,"penetration":4,"range":250,"base_accuracy":0.75,"attacks_per_round":3,"ammo_capacity":60,"reload_rounds":0,"firing_arc":"mount_default","availability_tier":1},
+ {"id":"weapon_medium_machine_gun","version":1,"name":"Medium Machine Gun","class":"direct_fire","weight":3,"cost":900,"mount_points":1,"power_demand":0,"damage":10,"penetration":12,"range":300,"base_accuracy":0.75,"attacks_per_round":3,"ammo_capacity":45,"reload_rounds":0,"firing_arc":"mount_default","availability_tier":1},
  {"id":"weapon_autocannon","version":1,"name":"Autocannon","class":"direct_fire","weight":10,"cost":2000,"mount_points":2,"power_demand":0,"damage":18,"penetration":18,"range":500,"base_accuracy":0.65,"attacks_per_round":1,"ammo_capacity":20,"reload_rounds":0,"firing_arc":"mount_default","availability_tier":1},
  {"id":"weapon_rocket_launcher","version":1,"name":"Rocket Launcher","class":"explosive_projectile","weight":9,"cost":1800,"mount_points":2,"power_demand":0,"damage":24,"penetration":20,"range":600,"base_accuracy":0.55,"attacks_per_round":1,"ammo_capacity":8,"reload_rounds":0,"firing_arc":"mount_default","availability_tier":1}
 ]

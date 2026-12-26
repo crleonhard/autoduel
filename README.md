@@ -5,6 +5,9 @@ Foundation for Godot 4.x. The specifications are in `../AUTODUEL_Implementation_
 ## Tests
 
     godot --headless --path . -s tests/run_tests.gd
+    godot --headless --path . -s tests/run_collision_tests.gd
+    godot --headless --path . -s tests/run_weapon_tests.gd
+    godot --headless --path . -s tests/run_ai_tests.gd
 
 The tests use a plain script runner in place of GUT, so no addon is needed.
 

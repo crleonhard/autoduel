@@ -1,1 +1,2 @@
-[{"id":"engine_performance","version":1,"name":"Performance Engine","weight":14,"power":75,"max_speed":140,"reference_acceleration":24,"electrical_supply":5,"cost":2500,"availability_tier":2}]
+[{"id":"engine_performance","version":1,"name":"Performance Engine","weight":14,"power":75,"max_speed":140,"reference_acceleration":24,"electrical_supply":5,"cost":2500,"availability_tier":2},
+ {"id":"engine_sport","version":1,"name":"Sport Engine","weight":12,"power":75,"max_speed":170,"reference_acceleration":32,"electrical_supply":5,"cost":3500,"availability_tier":2}]

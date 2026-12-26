@@ -1,0 +1,21 @@
+{
+  "aggressive": {
+    "caution": 0.4,
+    "ram_value": 0.3,
+    "own_crash_cost": 1.0,
+    "preferred_distance": 120,
+    "distance_weight": 0.03,
+    "facing_weight": 3.0,
+    "blocked_sight_cost": 3.0,
+    "wall_ahead_cost": 6.0,
+    "spinout_cost": 4.0,
+    "assumed_enemy_armor": 10,
+    "rocket_min_chance": 0.35,
+    "gun_min_chance": 0.25,
+    "rocket_min_distance": 25,
+    "smoke_range": 300,
+    "patience_rounds": 2,
+    "restless_weight": 0.3,
+    "beam_width": 4
+  }
+}

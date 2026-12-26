@@ -1,0 +1,20 @@
+{
+  "_comment": "Provisional. Rectangles are [x, y, width, height] with x, y at the south-west corner.",
+  "arena": 1200,
+  "deploy_clearance": 5,
+  "zones": {"player": [80, 80, 320, 1040], "target": [800, 80, 320, 1040]},
+  "walls": [[590, 420, 20, 120], [590, 660, 20, 120]],
+  "object_types": {
+    "barricade": {"name": "Wooden barricade", "integrity": 15},
+    "car": {"name": "Abandoned car", "integrity": 35},
+    "container": {"name": "Storage container", "integrity": 50}
+  },
+  "objects": [
+    {"type": "barricade", "rect": [460, 330, 10, 50]},
+    {"type": "barricade", "rect": [730, 820, 10, 50]},
+    {"type": "car", "rect": [480, 860, 14, 7]},
+    {"type": "car", "rect": [706, 333, 14, 7]},
+    {"type": "container", "rect": [580, 200, 40, 16]},
+    {"type": "container", "rect": [580, 984, 40, 16]}
+  ]
+}

@@ -3,9 +3,11 @@ extends Node2D
 ## Holds no movement or damage rules.
 
 const DataManager := preload("res://scripts/data/data_manager.gd")
+const Designs := preload("res://scripts/data/design_store.gd")
 const Sim := preload("res://scripts/simulation/movement_simulator.gd")
 const Battle := preload("res://scripts/simulation/battle_simulator.gd")
 const AI := preload("res://scripts/ai/ai_controller.gd")
+const Weapons := preload("res://scripts/simulation/weapon_system.gd")
 const Hud := preload("res://scripts/presentation/hud.gd")
 const THROTTLES := ["accelerate", "maintain", "coast", "brake", "reverse"]
 const STEERING := ["straight", "left", "right"]
@@ -16,7 +18,11 @@ const IDS := ["player", "target"]
 const ZONE_NAMES := {"front": "front", "rear": "back", "left": "left", "right": "right"}
 
 var data := DataManager.new()
-var vehicle_ids := ["wasp", "marauder", "marauder_rocket"]
+const BUILT_IN := ["wasp", "marauder", "marauder_rocket", "marauder_turret"]
+
+var vehicle_ids: Array = BUILT_IN.duplicate()
+## Result of the last save or load, shown under the seed until the next battle.
+var notice := ""
 var vehicle := 1
 var opponent := 0
 var segment := 0
@@ -27,6 +33,10 @@ var path: Array[Dictionary] = []
 var report: Array = []
 var trails := {}
 var show_trails := true
+## Testing aid: the opponent's orders for the coming round and where they lead.
+var show_plan := false
+var ai_plan: Array = []
+var enemy_path: Array[Dictionary] = []
 var stats := {}
 var weapon_orders := {}
 var smoke_orders := {}
@@ -37,7 +47,8 @@ var spot_heading := 0.0
 var ai_on := true
 var driver: AI
 var round_number := 1
-var battle_seed := 1
+## Drives the dice and the opponent's starting spot; new for every battle.
+var battle_seed := 0
 var zoom := 0.8
 ## Right-drag offset from the automatic view center, in world units.
 var pan := Vector2.ZERO
@@ -48,15 +59,57 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	if data.load_all():
+		var problems := _load_designs()
 		_reset()
+		if problems != "":
+			notice = problems
+			_refresh()
 	else:
 		hud.show_results("\n".join(data.errors))
+
+
+## Adds the saved designs to the V / T choices, replacing any loaded before.
+## Returns the files that were skipped, or "".
+func _load_designs() -> String:
+	var mine: String = vehicle_ids[vehicle]
+	var theirs: String = vehicle_ids[opponent]
+	for id in vehicle_ids:
+		if not id in BUILT_IN:
+			data.catalog["vehicles"].erase(id)
+	var loaded := Designs.load_all(data.catalog, data.catalog["vehicles"].keys())
+	data.catalog["vehicles"].merge(loaded["designs"])
+	vehicle_ids = BUILT_IN + loaded["designs"].keys()
+	# Keep the same cars chosen; fall back to the defaults if a file is gone.
+	vehicle = vehicle_ids.find(mine) if mine in vehicle_ids else 1
+	opponent = vehicle_ids.find(theirs) if theirs in vehicle_ids else 0
+	return "\n".join(loaded["errors"].map(func(e): return "Skipped " + e))
+
+
+## K saves a copy of your car; L rereads the folder and starts a new battle.
+func _design_key(keycode: Key) -> void:
+	if keycode == KEY_K:
+		var copy := Designs.copy_of(data.catalog["vehicles"][vehicle_ids[vehicle]], data.catalog["vehicles"].keys())
+		var problem := Designs.save(copy, data.catalog)
+		if problem == "":
+			data.catalog["vehicles"][copy["id"]] = copy
+			vehicle_ids.append(copy["id"])
+			notice = "Saved %s.json in\n%s" % [copy["id"], ProjectSettings.globalize_path(Designs.FOLDER)]
+		else:
+			notice = "Not saved: " + problem
+	else:
+		var problems := _load_designs()
+		_reset()
+		notice = "Saved designs loaded: %d" % (vehicle_ids.size() - BUILT_IN.size())
+		if problems != "":
+			notice += "\n" + problems
+	_refresh()
 
 
 ## Starts a new battle with the current vehicle choices.
 func _reset() -> void:
 	pan = Vector2.ZERO
 	field = Battle.field()
+	battle_seed = randi() % 1000000
 	world = Battle.new_world(ARENA, battle_seed)
 	Battle.load_field(world, field)
 	Battle.add_vehicle(world, "player", data.catalog["vehicles"][vehicle_ids[vehicle]], data.catalog, 240.0, 600.0, 0.0)
@@ -77,7 +130,10 @@ func _reset() -> void:
 	report = []
 	trails = {}
 	driver = AI.new()
+	ai_plan = []
+	enemy_path = []
 	round_number = 1
+	notice = ""
 	hud.show_results("")
 	_refresh()
 
@@ -95,7 +151,52 @@ func _refresh() -> void:
 			impacts.append_array(Battle.step(preview, _orders(i)))
 			path.append(preview["vehicles"]["player"]["state"])
 	_update_hud(impacts)
+	_update_plan()
 	queue_redraw()
+
+
+## Planned once per round, so what is shown is what gets resolved. The AI
+## reads only the world, never the player's orders.
+func _ai_plan() -> Array:
+	if not ai_on:
+		return []
+	if ai_plan.is_empty():
+		ai_plan = driver.plan(world, "target")
+	return ai_plan
+
+
+## Runs both cars with their real orders, so contact between them shows. As in
+## the player's preview, weapons do not fire.
+func _update_plan() -> void:
+	enemy_path = []
+	if not show_plan or Battle.outcome(world)["over"]:
+		hud.show_plan("")
+		return
+	var plan := _ai_plan()
+	var sim: Dictionary = world.duplicate(true)
+	enemy_path.append(sim["vehicles"]["target"]["state"])
+	for n in Sim.STEPS_PER_SEGMENT * 2:
+		Battle.step(sim, _orders(n / Sim.STEPS_PER_SEGMENT, plan))
+		enemy_path.append(sim["vehicles"]["target"]["state"])
+		if Battle.outcome(sim)["over"]:
+			break
+	var lines := ["Opponent's next moves"]
+	if plan.is_empty():
+		lines.append("AI off: the car coasts")
+	else:
+		for i in 2:
+			var o: Dictionary = plan[i]
+			var steer: String = o["steering"]
+			if steer != "straight":
+				steer += " %.2f" % o["steering_intensity"]
+			# The AI leaves throttle intensity unset, which means full.
+			lines.append("Segment %d: %s %.2f, %s" % [i + 1, o["throttle"], o.get("throttle_intensity", 1.0), steer])
+	lines.append("Speed %.0f -> %.0f" % [enemy_path[0]["speed"], enemy_path[-1]["speed"]])
+	hud.show_plan("\n".join(lines))
+
+
+func _with_notice(text: String) -> String:
+	return text if notice == "" else text + "\n" + notice
 
 
 func _deploy_error() -> String:
@@ -104,13 +205,14 @@ func _deploy_error() -> String:
 
 func _update_deploy_hud() -> void:
 	Battle.deploy(world, "player", spot, spot_heading)
+	hud.show_plan("")
 	var car: Dictionary = world["vehicles"]["player"]
 	hud.show_car(hud.you, ("You: " + vehicle_ids[vehicle]).replace("_", " "), car, Battle.status(car, world["tuning"]))
 	var enemy: Dictionary = world["vehicles"]["target"]
 	hud.show_car(hud.enemy, ("Opponent: " + vehicle_ids[opponent]).replace("_", " "), enemy, Battle.status(enemy, world["tuning"]))
-	hud.header.text = "Deployment"
+	hud.header.text = _with_notice("Deployment\nSeed %d" % battle_seed)
 	var error := _deploy_error()
-	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
+	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nK save copy   L load designs\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
 	hud.show_note("The opponent's position is hidden\nuntil you start.")
 
 
@@ -145,7 +247,8 @@ func _update_hud(impacts: Array) -> void:
 	for id in IDS:
 		var car: Dictionary = world["vehicles"][id]
 		hud.show_car(hud.you if id == "player" else hud.enemy, names[id].replace("_", " "), car, Battle.status(car, world["tuning"]))
-	hud.header.text = "Round %d of %d\nSpeed %.0f -> %.0f" % [round_number, world["tuning"]["round_limit"], path[0]["speed"], path[-1]["speed"]]
+	hud.header.text = "Round %d of %d\nSpeed %.0f -> %.0f\nSeed %d" % [round_number, world["tuning"]["round_limit"], path[0]["speed"], path[-1]["speed"], battle_seed]
+	hud.header.text = _with_notice(hud.header.text)
 	var lines := []
 	for i in 2:
 		var o: Dictionary = orders[i]
@@ -153,17 +256,18 @@ func _update_hud(impacts: Array) -> void:
 	var number := 1
 	for item in world["vehicles"]["player"]["items"]:
 		if item["group"] == "weapons":
-			lines.append("%d  %s: %s" % [number, item["weapon"]["name"], weapon_orders.get(item["instance_id"], "fire").to_upper()])
+			var mount: String = " (%s)" % Hud.MOUNTS[item["location"]] if Hud.MOUNTS.has(item["location"]) else ""
+			lines.append("%d  %s%s: %s" % [number, item["weapon"]["name"], mount, weapon_orders.get(item["instance_id"], "fire").to_upper()])
 			number += 1
 		elif item.has("smoke"):
-			lines.append("3  Smoke: %s" % ("DEPLOY" if smoke_orders.get(item["instance_id"], false) else "hold"))
+			lines.append("0  Smoke: %s" % ("DEPLOY" if smoke_orders.get(item["instance_id"], false) else "hold"))
 	for hit in impacts:
 		if hit["kind"] == "obstacle_destroyed":
 			lines.append("Predicted: %s destroyed" % hit["name"].to_lower())
-		if hit["vehicle"] == "player":
+		if hit["kind"] == "impact" and hit["vehicle"] == "player":
 			lines.append("Predicted crash: %d on the %s" % [hit["damage"], ZONE_NAMES[hit["zone"]]])
 	lines.append("")
-	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1, 2 fire/hold   3 smoke   Enter commit\nP last paths (%s)   F AI/parked\nV your car   T opponent   R reset\nRight-drag pan   C center" % ("on" if show_trails else "off"))
+	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nK save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
 	hud.orders.text = "\n".join(lines)
 	hud.show_log(report)
 
@@ -186,6 +290,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom = maxf(zoom / 1.2, 0.4)
 		queue_redraw()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_K, KEY_L]:
+		_design_key(event.keycode)
+		return
 	if deploying:
 		if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed):
 			_deploy_input(event)
@@ -202,15 +309,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_A: o["steering"] = STEERING[1]
 		KEY_S: o["steering"] = STEERING[0]
 		KEY_D: o["steering"] = STEERING[2]
-		KEY_1: _toggle(0)
-		KEY_2: _toggle(1)
-		KEY_3: _toggle_smoke()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9: _toggle(event.keycode - KEY_1)
+		KEY_0: _toggle_smoke()
 		KEY_P: show_trails = not show_trails
+		KEY_I: show_plan = not show_plan
 		KEY_F: ai_on = not ai_on
 		KEY_ENTER:
 			if over:
-				# A rematch uses new dice.
-				battle_seed += 1
 				_reset()
 				return
 			_commit()
@@ -244,7 +349,7 @@ func _orders(half: int, plan: Array = []) -> Dictionary:
 ## Resolves the round with weapons firing. The preview never fires them.
 func _commit() -> void:
 	# The AI plans from the world alone, never from the player's orders.
-	var plan: Array = driver.plan(world, "target") if ai_on else []
+	var plan := _ai_plan()
 	var next: Dictionary = world.duplicate(true)
 	next["weapons_live"] = true
 	report = ["Round %d" % round_number]
@@ -261,6 +366,7 @@ func _commit() -> void:
 	next["weapons_live"] = false
 	smoke_orders = {}
 	world = next
+	ai_plan = []
 	var result := Battle.outcome(world)
 	if result["over"]:
 		hud.show_results(_results_text(result))
@@ -287,6 +393,9 @@ func _record(e: Dictionary) -> void:
 			report.append("%s dropped smoke" % who)
 		"obstacle_destroyed":
 			report.append("%s destroyed" % e["name"])
+		"component_destroyed":
+			var side: String = " (%s)" % Hud.MOUNTS[e["location"]] if Hud.MOUNTS.has(e["location"]) else ""
+			report.append("%s %s%s destroyed" % ["Your" if e["vehicle"] == "player" else "Opponent's", e["name"].to_lower(), side])
 
 
 func _toggle_smoke() -> void:
@@ -368,6 +477,7 @@ func _draw() -> void:
 			draw_circle(_screen(cloud["pos"].x, cloud["pos"].y), cloud["radius"] * _scale(), Color(0.8, 0.8, 0.8, 0.3))
 	if show_trails:
 		_draw_trails()
+	_draw_plan()
 	var previous := "none"
 	for i in range(1, path.size()):
 		var a: Dictionary = path[i - 1]
@@ -382,7 +492,9 @@ func _draw() -> void:
 	_draw_car(world["vehicles"]["player"], path[30], Color.CYAN)
 	_draw_car(world["vehicles"]["player"], path[-1], Color.YELLOW)
 	_draw_car(world["vehicles"]["target"], world["vehicles"]["target"]["state"], Color.ORANGE_RED)
-	_draw_car(preview["vehicles"]["target"], preview["vehicles"]["target"]["state"], Color(Color.ORANGE_RED, 0.4))
+	# The coasting guess would only confuse things next to the real plan.
+	if enemy_path.is_empty():
+		_draw_car(preview["vehicles"]["target"], preview["vehicles"]["target"]["state"], Color(Color.ORANGE_RED, 0.4))
 
 
 ## Walls are gray, destructible objects brown with their remaining integrity
@@ -420,6 +532,21 @@ func _draw_trails() -> void:
 		_draw_car(world["vehicles"][id], states[0], Color(color, 0.3))
 
 
+## The opponent's coming move, in magenta: dots every 0.2 s, a ring and outline
+## at the 3-second mark and an outline where it ends.
+func _draw_plan() -> void:
+	if enemy_path.is_empty():
+		return
+	var car: Dictionary = world["vehicles"]["target"]
+	for i in range(0, enemy_path.size(), 2):
+		draw_circle(_screen(enemy_path[i]["x"], enemy_path[i]["y"]), 2.0, Color.MAGENTA)
+	if enemy_path.size() > Sim.STEPS_PER_SEGMENT:
+		var half: Dictionary = enemy_path[Sim.STEPS_PER_SEGMENT]
+		draw_arc(_screen(half["x"], half["y"]), 5.0, 0.0, TAU, 16, Color.MAGENTA, 1.0)
+		_draw_car(car, half, Color(Color.MAGENTA, 0.45))
+	_draw_car(car, enemy_path[-1], Color.MAGENTA)
+
+
 func _draw_car(car: Dictionary, s: Dictionary, color: Color) -> void:
 	var forward: Vector2 = Vector2.from_angle(s["heading"]) * car["length"] / 2.0
 	var side: Vector2 = Vector2.from_angle(s["heading"] + PI / 2.0) * car["width"] / 2.0
@@ -428,3 +555,8 @@ func _draw_car(car: Dictionary, s: Dictionary, color: Color) -> void:
 		points.append(_screen(s["x"] + corner.x, s["y"] + corner.y))
 	draw_polyline(points, color, 2.0)
 	draw_line(_screen(s["x"], s["y"]), _screen(s["x"] + forward.x, s["y"] + forward.y), color, 2.0)
+	if Weapons.has_turret(car):
+		# A ring and a barrel that reaches past the body, so its aim is clear.
+		var barrel: Vector2 = Vector2.from_angle(s["heading"] + s.get("turret", 0.0)) * car["length"]
+		draw_arc(_screen(s["x"], s["y"]), car["width"] * 0.3 * _scale(), 0.0, TAU, 16, color, 1.0)
+		draw_line(_screen(s["x"], s["y"]), _screen(s["x"] + barrel.x, s["y"] + barrel.y), color, 1.0)

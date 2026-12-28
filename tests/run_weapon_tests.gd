@@ -4,6 +4,7 @@ extends SceneTree
 const DataManager := preload("res://scripts/data/data_manager.gd")
 const Battle := preload("res://scripts/simulation/battle_simulator.gd")
 const Weapons := preload("res://scripts/simulation/weapon_system.gd")
+const Calculator := preload("res://scripts/vehicles/vehicle_calculator.gd")
 
 var failures := 0
 var catalog: Dictionary = {}
@@ -129,6 +130,46 @@ func _run() -> void:
 	hits = Weapons.advance(w, hits)
 	check(hits.size() == 1 and hits[0]["vehicle"] == "a" and hits[0]["zone"] == "front", "self damage %s" % str(hits))
 	check(hits.size() == 1 and hits[0]["damage"] > 15.0 and hits[0]["damage"] < 24.0, "splash falloff")
+
+	_turret()
+
+
+func _turret() -> void:
+	# The assembly weighs 20, offset on the test car by 20 less armor.
+	var stats := Calculator.calculate(catalog["vehicles"]["marauder_turret"], catalog)
+	check(stats["weight"] == Calculator.calculate(catalog["vehicles"]["marauder"], catalog)["weight"], "turret car weighs the same as the Marauder")
+
+	# Starts facing forward and turns 2 degrees a step: 120 a round.
+	var w := duel(100.0, "marauder_turret")
+	var car: Dictionary = w["vehicles"]["a"]
+	var target: Dictionary = w["vehicles"]["b"]
+	target["state"]["x"] = 100.0
+	target["state"]["y"] = 700.0
+	var events := run(w, 30)
+	check(is_equal_approx(car["state"]["turret"], deg_to_rad(60.0)), "turret turns at its rate")
+	check(item(w, "a", "w2")["ammo"] == 60, "no shot before it lines up")
+	events = run(w, 30)
+	check(is_equal_approx(car["state"]["turret"], deg_to_rad(90.0)), "turret stops on target")
+	check(item(w, "a", "w2")["ammo"] < 60, "turret fires to the side")
+
+	# Holding still tracks. A wall in the way stops the turret.
+	w = duel(100.0, "marauder_turret")
+	w["vehicles"]["b"]["state"]["x"] = 0.0
+	run(w, 60, {"a": {"weapons": {"w2": "hold"}}})
+	check(item(w, "a", "w2")["ammo"] == 60 and absf(w["vehicles"]["a"]["state"]["turret"]) > 2.0, "hold still tracks")
+	w = duel(100.0, "marauder_turret")
+	w["vehicles"]["b"]["state"]["x"] = 100.0
+	w["vehicles"]["b"]["state"]["y"] = 700.0
+	Battle.add_rect(w, 80.0, 640.0, 40.0, 10.0)
+	run(w, 60)
+	check(w["vehicles"]["a"]["state"].get("turret", 0.0) == 0.0, "no tracking without sight")
+
+	# Damage follows total structure lost, from any side.
+	w = duel(100.0, "marauder_turret")
+	car = w["vehicles"]["a"]
+	for step in [[71.0, "ok"], [70.0, "damaged"], [41.0, "damaged"], [40.0, "destroyed"]]:
+		car["structure"] = step[0]
+		check(Battle.status(car, w["tuning"])["items"]["w2"] == step[1], "turret gun %s at %d" % [step[1], step[0]])
 
 
 func check(condition: bool, label: String) -> void:

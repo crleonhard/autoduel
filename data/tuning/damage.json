@@ -7,7 +7,8 @@
     "front_weapon": [10, 20],
     "engine": [25, 40],
     "rear_item": [10, 20],
-    "tires": [15, 30]
+    "tires": [15, 30],
+    "turret_weapon": [30, 60]
   },
   "targeting_computer_fails_below": 50,
   "engine_damaged_accel": 0.5,

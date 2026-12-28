@@ -1,5 +1,7 @@
 {
   "round_steps": 60,
+  "turret_rotation_deg_per_round": 120,
+  "turret_aim_tolerance_deg": 5,
   "arc_half_angle_deg": 45,
   "close_fraction": 0.3333,
   "long_fraction": 0.6667,
@@ -15,7 +17,7 @@
   "hit_min": 0.05,
   "hit_max": 0.95,
   "rocket_speed": 200,
-  "rocket_scatter_deg": 6,
+  "rocket_scatter_deg": 3,
   "blast_radius": 12,
   "smoke_penalty": 0.20
 }

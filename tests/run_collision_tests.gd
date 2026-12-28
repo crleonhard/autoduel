@@ -8,6 +8,7 @@ const KEEP := {"throttle": "maintain"}
 
 var failures := 0
 var catalog: Dictionary = {}
+var losses: Array = []
 
 
 func _init() -> void:
@@ -26,10 +27,13 @@ func car(world: Dictionary, id: String, design: String, x: float, y: float, head
 	return v
 
 
+## Returns the impacts; component losses are kept apart in losses.
 func run(world: Dictionary, steps: int, orders: Dictionary = {}) -> Array:
 	var impacts: Array = []
+	losses = []
 	for i in steps:
-		impacts.append_array(Battle.step(world, orders))
+		for event in Battle.step(world, orders):
+			(losses if event["kind"] == "component_destroyed" else impacts).append(event)
 	return impacts
 
 
@@ -53,6 +57,10 @@ func _run() -> void:
 	var impacts := run(world, 5, {"a": KEEP, "b": KEEP})
 	check(summary(impacts) == [["a", "front", 58], ["b", "front", 36]], "head-on %s" % str(summary(impacts)))
 	check(wasp["state"]["x"] < marauder["state"]["x"], "no pass through")
+	var lost := losses.map(func(e): return [e["vehicle"], e["name"]])
+	check(lost.count(["a", "engine"]) == 1 and lost.all(func(l): return l[0] == "a"), "losses reported %s" % str(lost))
+	run(world, 5)
+	check(losses.is_empty(), "each loss is reported once")
 	var s := Battle.status(wasp, world["tuning"])
 	check(s["engine"] == "destroyed" and s["items"]["w1"] == "destroyed" and s["eliminated"], "wasp eliminated")
 	s = Battle.status(marauder, world["tuning"])

@@ -10,5 +10,9 @@
  {"id":"marauder_rocket","version":1,"name":"Marauder (Rocket)","chassis_id":"chassis_standard","engine_id":"engine_performance","tire_id":"tires_all_terrain","armor_id":"armor_steel",
   "armor":{"front":20,"rear":14,"left":14,"right":14},
   "weapons":[{"instance_id":"w1","catalog_id":"weapon_rocket_launcher","mount_location":"front"},{"instance_id":"w2","catalog_id":"weapon_light_machine_gun","mount_location":"rear"}],
+  "equipment":[{"instance_id":"e1","catalog_id":"equipment_targeting_computer","mount_location":"internal"}]},
+ {"id":"marauder_turret","version":1,"name":"Marauder (Turret)","chassis_id":"chassis_standard","engine_id":"engine_performance","tire_id":"tires_all_terrain","armor_id":"armor_steel",
+  "armor":{"front":15,"rear":9,"left":9,"right":9},
+  "weapons":[{"instance_id":"w1","catalog_id":"weapon_autocannon","mount_location":"front"},{"instance_id":"w2","catalog_id":"weapon_light_machine_gun","mount_location":"turret"}],
   "equipment":[{"instance_id":"e1","catalog_id":"equipment_targeting_computer","mount_location":"internal"}]}
 ]

@@ -2,6 +2,8 @@ extends CanvasLayer
 ## On-screen panels. Shows what it is given and holds no rules.
 
 const LOG_LINES := 12
+## Where an item is mounted, as the player reads it. Internal items show nothing.
+const MOUNTS := {"front": "F", "rear": "B", "left": "L", "right": "R", "turret": "T"}
 
 var you: Dictionary
 var enemy: Dictionary
@@ -9,6 +11,7 @@ var header: Label
 var orders: Label
 var combat_log: Label
 var results: Label
+var plan: Label
 var log_lines: Array = []
 var log_top := 0
 
@@ -27,6 +30,9 @@ func _ready() -> void:
 	results = _panel(Control.PRESET_CENTER)[1]
 	results.add_theme_font_size_override("font_size", 18)
 	show_results("")
+	# Testing aid: under the opponent's panel, at the middle of the right edge.
+	plan = _panel(Control.PRESET_CENTER_RIGHT)[1]
+	show_plan("")
 
 
 func _panel(preset: int) -> Array:
@@ -63,7 +69,9 @@ func show_car(panel: Dictionary, title: String, vehicle: Dictionary, status: Dic
 		if status[flag]:
 			state = "  " + flag.to_upper()
 			break
-	panel["title"].text = "%s%s\nStructure %d / %d" % [title, state, vehicle["structure"], vehicle["max_structure"]]
+	var speed: float = vehicle["state"]["speed"]
+	panel["title"].text = "%s%s\nStructure %d / %d\nSpeed %d%s" % [title, state, vehicle["structure"], vehicle["max_structure"],
+		roundi(absf(speed)), " (reversing)" if roundi(speed) < 0 else ""]
 	panel["bar"].max_value = vehicle["max_structure"]
 	panel["bar"].value = vehicle["structure"]
 	panel["bar"].modulate = Color.RED.lerp(Color.GREEN, vehicle["structure"] / float(vehicle["max_structure"]))
@@ -73,7 +81,8 @@ func show_car(panel: Dictionary, title: String, vehicle: Dictionary, status: Dic
 	for item in vehicle["items"]:
 		var name: String = item["catalog_id"].substr(item["catalog_id"].find("_") + 1).replace("_", " ")
 		var ammo: String = "  (%d)" % item["ammo"] if item["group"] == "weapons" or item.has("smoke") else ""
-		lines.append("%s: %s%s" % [name.capitalize(), status["items"][item["instance_id"]], ammo])
+		var mount: String = " (%s)" % MOUNTS[item["location"]] if MOUNTS.has(item["location"]) else ""
+		lines.append("%s%s: %s%s" % [name.capitalize(), mount, status["items"][item["instance_id"]], ammo])
 	panel["detail"].text = "\n".join(lines)
 
 
@@ -114,6 +123,12 @@ func _on_log_input(event: InputEvent) -> void:
 	_draw_log()
 	# The map must not zoom as well.
 	combat_log.accept_event()
+
+
+## Empty text hides the panel.
+func show_plan(text: String) -> void:
+	plan.text = text
+	plan.get_parent().get_parent().visible = text != ""
 
 
 func show_results(text: String) -> void:

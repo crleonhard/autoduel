@@ -30,6 +30,10 @@ static func calculate(design: Dictionary, catalog: Dictionary) -> Dictionary:
 			mounts_used += points
 			mounts_by_location[location] = mounts_by_location.get(location, 0) + points
 
+	# The assembly that rotates a turret, counted once however many guns it holds.
+	if mounts_by_location.has("turret"):
+		weight += chassis.get("turret_weight", 0.0)
+
 	var max_weight: float = chassis.get("max_loaded_weight", 0.0)
 	var utilization: float = weight / max_weight if max_weight > 0.0 else 0.0
 	var handling_penalty := 1.0

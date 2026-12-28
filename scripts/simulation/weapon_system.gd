@@ -54,16 +54,49 @@ static func damage_obstacle(world: Dictionary, n: int, amount: float, events: Ar
 		events.append({"kind": "obstacle_destroyed", "vehicle": "", "damage": 0, "name": object["name"]})
 
 
+static func has_turret(vehicle: Dictionary) -> bool:
+	return vehicle["items"].any(func(item): return item["location"] == "turret")
+
+
+## Turns each working turret toward the nearest enemy it can see, at a limited
+## rate. The angle is relative to the car, so turning the car carries the turret.
+static func aim_turrets(world: Dictionary, statuses: Dictionary) -> void:
+	var t: Dictionary = world["weapon_tuning"]
+	var limit: float = deg_to_rad(t["turret_rotation_deg_per_round"]) / t["round_steps"]
+	for id in world["vehicles"]:
+		var vehicle: Dictionary = world["vehicles"][id]
+		if statuses[id]["destroyed"] or not vehicle["items"].any(
+				func(item): return item["location"] == "turret" and statuses[id]["items"][item["instance_id"]] != "destroyed"):
+			continue
+		var from := position(vehicle["state"])
+		var aim := Vector2.ZERO
+		var nearest := INF
+		for other in world["vehicles"]:
+			if other == id or statuses[other]["destroyed"]:
+				continue
+			var to := position(world["vehicles"][other]["state"])
+			if from.distance_to(to) < nearest and clear_line(world, from, to):
+				nearest = from.distance_to(to)
+				aim = to - from
+		if nearest < INF:
+			var current: float = vehicle["state"].get("turret", 0.0)
+			var off: float = wrapf(aim.angle() - vehicle["state"]["heading"] - current, -PI, PI)
+			vehicle["state"]["turret"] = wrapf(current + clampf(off, -limit, limit), -PI, PI)
+
+
 static func in_arc_and_range(world: Dictionary, shooter: Dictionary, target: Dictionary, item: Dictionary) -> bool:
-	if not MOUNT_ANGLE.has(item["location"]):
+	var turret: bool = item["location"] == "turret"
+	if not turret and not MOUNT_ANGLE.has(item["location"]):
 		return false
 	var from := position(shooter["state"])
 	var to := position(target["state"])
 	if from.distance_to(to) > item["weapon"]["range"]:
 		return false
-	var mount: float = shooter["state"]["heading"] + MOUNT_ANGLE[item["location"]]
+	# A turret fires only once it is lined up; a fixed mount covers its arc.
+	var mount: float = shooter["state"]["heading"] + (shooter["state"].get("turret", 0.0) if turret else MOUNT_ANGLE[item["location"]])
 	var off: float = absf(wrapf((to - from).angle() - mount, -PI, PI))
-	return off <= deg_to_rad(world["weapon_tuning"]["arc_half_angle_deg"]) + 0.001 and clear_line(world, from, to)
+	var half_angle: float = world["weapon_tuning"]["turret_aim_tolerance_deg" if turret else "arc_half_angle_deg"]
+	return off <= deg_to_rad(half_angle) + 0.001 and clear_line(world, from, to)
 
 
 static func hit_chance(world: Dictionary, shooter: Dictionary, target: Dictionary, item: Dictionary, shooter_status: Dictionary) -> float:

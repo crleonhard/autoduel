@@ -4,6 +4,7 @@ extends SceneTree
 const DataManager := preload("res://scripts/data/data_manager.gd")
 const Calculator := preload("res://scripts/vehicles/vehicle_calculator.gd")
 const Validator := preload("res://scripts/vehicles/vehicle_validator.gd")
+const Designs := preload("res://scripts/data/design_store.gd")
 const Sim := preload("res://scripts/simulation/movement_simulator.gd")
 
 var failures := 0
@@ -17,6 +18,7 @@ func _init() -> void:
 	if failures == 0:
 		_run()
 		_run_movement()
+		_run_designs()
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -78,6 +80,42 @@ func _run_movement() -> void:
 	check(Sim.step(moving, turn, p)["skid"] == "none", "moderate turn grips")
 	turn["steering_intensity"] = 1.0
 	check(Sim.step(moving, turn, Sim.params(stats, 0.35))["skid"] == "spinout", "ice spinout")
+
+
+func _run_designs() -> void:
+	var data := DataManager.new()
+	data.load_all()
+	var cars: Dictionary = data.catalog["vehicles"]
+	var folder := "user://test_designs"
+	_clear(folder)
+	check(Designs.load_all(data.catalog, cars.keys(), folder)["designs"].is_empty(), "no folder, no designs")
+	for id in cars:
+		var copy := Designs.copy_of(cars[id], cars.keys(), folder)
+		check(Designs.save(copy, data.catalog, folder) == "", id + " copy saves")
+		var back: Dictionary = Designs.load_all(data.catalog, cars.keys(), folder)["designs"]
+		check(back.get(copy["id"]) == JSON.parse_string(JSON.stringify(copy)), id + " copy loads unchanged")
+	check(Designs.copy_of(cars["wasp"], cars.keys(), folder)["id"] == "wasp_copy_2", "second copy gets a new ID")
+
+	var bad: Dictionary = cars["wasp"].duplicate(true)
+	bad["armor"]["front"] = 999
+	check(Designs.save(bad, data.catalog, folder) != "", "illegal design is not saved")
+	bad["armor"]["front"] = "lots"
+	check(Designs.check(bad, data.catalog) != "", "wrong type is reported")
+	_write(folder + "/broken.json", "{ not json")
+	_write(folder + "/clash.json", JSON.stringify(cars["wasp"]))
+	var result := Designs.load_all(data.catalog, cars.keys(), folder)
+	check(result["errors"].size() == 2 and result["designs"].size() == cars.size(), "bad files skipped: %s" % str(result["errors"]))
+	_clear(folder)
+
+
+func _write(path: String, text: String) -> void:
+	FileAccess.open(path, FileAccess.WRITE).store_string(text)
+
+
+func _clear(folder: String) -> void:
+	if DirAccess.dir_exists_absolute(folder):
+		for file_name in DirAccess.get_files_at(folder):
+			DirAccess.remove_absolute(folder + "/" + file_name)
 
 
 ## Breaks a copy of Marauder and checks that the error code appears.

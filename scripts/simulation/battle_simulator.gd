@@ -146,6 +146,9 @@ static func status(vehicle: Dictionary, tuning: Dictionary) -> Dictionary:
 			level = _level(damage["front"], full, c["front_weapon"])
 		elif item["location"] == "rear":
 			level = _level(damage["rear"], full, c["rear_item"])
+		elif item["location"] == "turret":
+			# A turret is exposed to every side, so all structure damage counts.
+			level = _level(full - vehicle["structure"], full, c["turret_weapon"])
 		items[item["instance_id"]] = level
 		if item["group"] == "weapons" and level != "destroyed" and item["ammo"] > 0:
 			armed = true
@@ -185,18 +188,20 @@ static func _by_structure(world: Dictionary, alive: Array) -> Dictionary:
 
 
 ## Advances the world by one step. orders maps vehicle id to its order.
-## Returns the impacts, shots and blasts that happened.
+## Returns the impacts, shots, blasts and component losses that happened.
 static func step(world: Dictionary, orders: Dictionary) -> Array:
 	var tuning: Dictionary = world["tuning"]
 	var vehicles: Dictionary = world["vehicles"]
 	var ids: Array = vehicles.keys()
 	ids.sort()
 	var bodies := {}
+	var before := {}
 	var fastest := 0.0
 	for id in ids:
 		var v: Dictionary = vehicles[id]
 		var state: Dictionary = v["state"]
 		var condition := status(v, tuning)
+		before[id] = condition
 		var next: Dictionary = state.duplicate()
 		if condition["destroyed"]:
 			next["speed"] = 0.0
@@ -269,10 +274,43 @@ static func step(world: Dictionary, orders: Dictionary) -> Array:
 				next["travel"] = wrapf(velocity.angle() + (0.0 if forward else PI), -PI, PI)
 		vehicles[id]["state"] = next
 	_release_contacts(world)
+	_aim_turrets(world)
 	if world["weapons_live"]:
 		_run_weapons(world, orders, impacts)
+	_report_losses(world, before, impacts)
 	world["step"] += 1
 	return impacts
+
+
+## Adds one event for each component destroyed during this step.
+static func _report_losses(world: Dictionary, before: Dictionary, events: Array) -> void:
+	for id in before:
+		var vehicle: Dictionary = world["vehicles"][id]
+		var was: Dictionary = before[id]
+		var now := status(vehicle, world["tuning"])
+		var lost: Array = []
+		for part in ["engine", "tires"]:
+			if now[part] == "destroyed" and was[part] != "destroyed":
+				lost.append({"name": part, "location": ""})
+		for item in vehicle["items"]:
+			var key: String = item["instance_id"]
+			if now["items"][key] == "destroyed" and was["items"][key] != "destroyed":
+				var catalog_id: String = item["catalog_id"]
+				var name: String = item["weapon"]["name"] if item.has("weapon") else catalog_id.substr(catalog_id.find("_") + 1).replace("_", " ")
+				lost.append({"name": name, "location": item["location"]})
+		for part in lost:
+			events.append({"kind": "component_destroyed", "vehicle": id, "damage": 0,
+				"name": part["name"], "location": part["location"]})
+
+
+## Runs in previews too, so they show where a turret will point.
+static func _aim_turrets(world: Dictionary) -> void:
+	if not world["vehicles"].values().any(Weapons.has_turret):
+		return
+	var statuses := {}
+	for id in world["vehicles"]:
+		statuses[id] = status(world["vehicles"][id], world["tuning"])
+	Weapons.aim_turrets(world, statuses)
 
 
 ## Rockets already in flight move first; new shots share one status snapshot.

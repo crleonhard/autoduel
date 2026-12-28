@@ -5,6 +5,7 @@ const DataManager := preload("res://scripts/data/data_manager.gd")
 const Calculator := preload("res://scripts/vehicles/vehicle_calculator.gd")
 const Validator := preload("res://scripts/vehicles/vehicle_validator.gd")
 const Designs := preload("res://scripts/data/design_store.gd")
+const Battle := preload("res://scripts/simulation/battle_simulator.gd")
 const Sim := preload("res://scripts/simulation/movement_simulator.gd")
 
 var failures := 0
@@ -19,6 +20,7 @@ func _init() -> void:
 		_run()
 		_run_movement()
 		_run_designs()
+		_run_limits()
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -106,6 +108,27 @@ func _run_designs() -> void:
 	var result := Designs.load_all(data.catalog, cars.keys(), folder)
 	check(result["errors"].size() == 2 and result["designs"].size() == cars.size(), "bad files skipped: %s" % str(result["errors"]))
 	_clear(folder)
+
+
+## The workshop rules: one targeting computer, and damage to every mount.
+func _run_limits() -> void:
+	var data := DataManager.new()
+	data.load_all()
+	var two: Dictionary = data.catalog["vehicles"]["marauder"].duplicate(true)
+	two["equipment"].append({"instance_id": "e2", "catalog_id": "equipment_targeting_computer", "mount_location": "internal"})
+	var codes := Validator.validate(two, data.catalog).map(func(issue): return issue["code"])
+	check("TOO_MANY_COPIES" in codes, "one targeting computer per car")
+
+	var design: Dictionary = data.catalog["vehicles"]["marauder"].duplicate(true)
+	design["weapons"] = [{"instance_id": "w1", "catalog_id": "weapon_light_machine_gun", "mount_location": "left"},
+		{"instance_id": "w2", "catalog_id": "weapon_light_machine_gun", "mount_location": "right"}]
+	design["equipment"] = [{"instance_id": "e1", "catalog_id": "equipment_smoke_dispenser", "mount_location": "front"}]
+	var world := Battle.new_world(1200.0)
+	var car := Battle.add_vehicle(world, "a", design, data.catalog, 100.0, 100.0, 0.0)
+	for case in [[9.0, "ok"], [10.0, "damaged"], [20.0, "destroyed"]]:
+		car["zone_damage"] = {"front": case[0], "rear": 0.0, "left": case[0], "right": 0.0}
+		var items: Dictionary = Battle.status(car, world["tuning"])["items"]
+		check(items["w1"] == case[1] and items["e1"] == case[1] and items["w2"] == "ok", "side and front damage at %d" % case[0])
 
 
 func _write(path: String, text: String) -> void:

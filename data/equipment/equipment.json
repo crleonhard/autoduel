@@ -1,4 +1,4 @@
 [
  {"id":"equipment_smoke_dispenser","version":1,"name":"Smoke Dispenser","category":"smoke","weight":3,"cost":600,"mount_points":1,"power_demand":0,"availability_tier":1,"allowed_locations":["front","rear","left","right"],"effect":{"type":"smoke","uses":3,"radius":40,"duration_rounds":2}},
- {"id":"equipment_targeting_computer","version":1,"name":"Targeting Computer","category":"targeting","weight":2,"cost":1500,"mount_points":1,"power_demand":0,"availability_tier":2,"allowed_locations":["internal"],"effect":{"type":"accuracy_bonus","value":0.10}}
+ {"id":"equipment_targeting_computer","version":1,"name":"Targeting Computer","category":"targeting","weight":2,"cost":1500,"mount_points":1,"power_demand":0,"availability_tier":2,"allowed_locations":["internal"],"max_per_vehicle":1,"effect":{"type":"accuracy_bonus","value":0.10}}
 ]

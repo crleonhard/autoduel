@@ -6,17 +6,40 @@ const Validator := preload("res://scripts/vehicles/vehicle_validator.gd")
 const FOLDER := "user://designs"
 
 
-## Writes the design to <folder>/<id>.json. Returns "" or what went wrong.
-static func save(design: Dictionary, catalog: Dictionary, folder: String = FOLDER) -> String:
+## Writes the design to <folder>/<id>.json, or over file_name when a design was
+## loaded from a file named differently. Returns "" or what went wrong.
+static func save(design: Dictionary, catalog: Dictionary, folder: String = FOLDER, file_name: String = "") -> String:
 	var problem := check(design, catalog)
 	if problem != "":
 		return problem
 	DirAccess.make_dir_recursive_absolute(folder)
-	var file := FileAccess.open("%s/%s.json" % [folder, design["id"]], FileAccess.WRITE)
+	if file_name == "":
+		file_name = design["id"] + ".json"
+	var file := FileAccess.open("%s/%s" % [folder, file_name], FileAccess.WRITE)
 	if file == null:
 		return "cannot write (%s)" % error_string(FileAccess.get_open_error())
 	file.store_string(JSON.stringify(design, "  "))
 	return ""
+
+
+## Removes a saved design's file. Returns "" or what went wrong.
+static func delete(file_name: String, folder: String = FOLDER) -> String:
+	var error := DirAccess.remove_absolute("%s/%s" % [folder, file_name])
+	return "" if error == OK else "cannot delete (%s)" % error_string(error)
+
+
+## An unused ID made from a design's name.
+static func id_for(name: String, taken: Array, folder: String = FOLDER) -> String:
+	var bad := RegEx.create_from_string("[^a-z0-9]+")
+	var base: String = bad.sub(name.to_lower(), "_", true).lstrip("_").rstrip("_")
+	if base == "":
+		base = "design"
+	var id := base
+	var n := 1
+	while id in taken or FileAccess.file_exists("%s/%s.json" % [folder, id]):
+		n += 1
+		id = "%s_%d" % [base, n]
+	return id
 
 
 ## A copy under an unused ID and a matching name, ready to edit.
@@ -36,6 +59,7 @@ static func copy_of(design: Dictionary, taken: Array, folder: String = FOLDER) -
 ## IDs in taken (the built-in cars) cannot be replaced.
 static func load_all(catalog: Dictionary, taken: Array, folder: String = FOLDER) -> Dictionary:
 	var designs := {}
+	var sources := {} # id -> file name
 	var errors: Array[String] = []
 	var files := DirAccess.get_files_at(folder) if DirAccess.dir_exists_absolute(folder) else PackedStringArray()
 	files.sort()
@@ -54,9 +78,10 @@ static func load_all(catalog: Dictionary, taken: Array, folder: String = FOLDER)
 				problem = "ID '%s' is already used" % json.data["id"]
 		if problem == "":
 			designs[json.data["id"]] = json.data
+			sources[json.data["id"]] = file_name
 		else:
 			errors.append("%s: %s" % [file_name, problem])
-	return {"designs": designs, "errors": errors}
+	return {"designs": designs, "files": sources, "errors": errors}
 
 
 ## "" when the design can be used. Types are checked first, because the

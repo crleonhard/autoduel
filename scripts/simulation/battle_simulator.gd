@@ -144,8 +144,9 @@ static func status(vehicle: Dictionary, tuning: Dictionary) -> Dictionary:
 				level = "destroyed"
 		elif item["location"] == "front" and item["group"] == "weapons":
 			level = _level(damage["front"], full, c["front_weapon"])
-		elif item["location"] == "rear":
-			level = _level(damage["rear"], full, c["rear_item"])
+		elif item["location"] in ZONES:
+			# Front equipment and everything on the back or sides.
+			level = _level(damage[item["location"]], full, c["rear_item"])
 		elif item["location"] == "turret":
 			# A turret is exposed to every side, so all structure damage counts.
 			level = _level(full - vehicle["structure"], full, c["turret_weapon"])

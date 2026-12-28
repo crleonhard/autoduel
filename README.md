@@ -6,10 +6,15 @@ Foundation for Godot 4.x. The specifications are in `../AUTODUEL_Implementation_
 
     godot --headless --path . -s tests/run_tests.gd
     godot --headless --path . -s tests/run_collision_tests.gd
+    godot --headless --path . -s tests/run_field_tests.gd
     godot --headless --path . -s tests/run_weapon_tests.gd
     godot --headless --path . -s tests/run_ai_tests.gd
 
 The tests use a plain script runner in place of GUT, so no addon is needed.
+
+## Workshop
+
+B opens the workshop from the deployment or battle screen. Pick parts and armor, add items to mounts, and save. Built-in cars are never overwritten; saving a changed one makes a copy. Renaming a saved design keeps its file name. Escape goes back, and the battle in progress is kept unless a car in it was changed.
 
 ## Saved designs
 

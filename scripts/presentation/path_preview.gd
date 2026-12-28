@@ -9,6 +9,7 @@ const Battle := preload("res://scripts/simulation/battle_simulator.gd")
 const AI := preload("res://scripts/ai/ai_controller.gd")
 const Weapons := preload("res://scripts/simulation/weapon_system.gd")
 const Hud := preload("res://scripts/presentation/hud.gd")
+const Workshop := preload("res://scripts/presentation/workshop.gd")
 const THROTTLES := ["accelerate", "maintain", "coast", "brake", "reverse"]
 const STEERING := ["straight", "left", "right"]
 const LEVELS := [0.33, 0.67, 1.0]
@@ -53,11 +54,15 @@ var zoom := 0.8
 ## Right-drag offset from the automatic view center, in world units.
 var pan := Vector2.ZERO
 var hud: Hud
+var workshop: Workshop
 
 
 func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
+	workshop = Workshop.new()
+	workshop.closed.connect(_close_workshop)
+	add_child(workshop)
 	if data.load_all():
 		var problems := _load_designs()
 		_reset()
@@ -83,6 +88,31 @@ func _load_designs() -> String:
 	vehicle = vehicle_ids.find(mine) if mine in vehicle_ids else 1
 	opponent = vehicle_ids.find(theirs) if theirs in vehicle_ids else 0
 	return "\n".join(loaded["errors"].map(func(e): return "Skipped " + e))
+
+
+func _open_workshop() -> void:
+	hud.visible = false
+	workshop.open(data.catalog, BUILT_IN, vehicle_ids[vehicle])
+
+
+## use_id is the car to drive, or "" when the player just went back. The battle
+## in progress is kept unless a car in it was changed or a new one chosen.
+func _close_workshop(use_id: String) -> void:
+	hud.visible = true
+	var before := [data.catalog["vehicles"][vehicle_ids[vehicle]], data.catalog["vehicles"][vehicle_ids[opponent]]]
+	var problems := _load_designs()
+	if use_id != "":
+		vehicle = vehicle_ids.find(use_id)
+	var after := [data.catalog["vehicles"][vehicle_ids[vehicle]], data.catalog["vehicles"][vehicle_ids[opponent]]]
+	if use_id != "" or before != after:
+		_reset()
+	if problems != "":
+		notice = problems
+	_refresh()
+
+
+func _car_name(index: int) -> String:
+	return data.catalog["vehicles"][vehicle_ids[index]]["name"]
 
 
 ## K saves a copy of your car; L rereads the folder and starts a new battle.
@@ -207,12 +237,12 @@ func _update_deploy_hud() -> void:
 	Battle.deploy(world, "player", spot, spot_heading)
 	hud.show_plan("")
 	var car: Dictionary = world["vehicles"]["player"]
-	hud.show_car(hud.you, ("You: " + vehicle_ids[vehicle]).replace("_", " "), car, Battle.status(car, world["tuning"]))
+	hud.show_car(hud.you, "You: " + _car_name(vehicle), car, Battle.status(car, world["tuning"]))
 	var enemy: Dictionary = world["vehicles"]["target"]
-	hud.show_car(hud.enemy, ("Opponent: " + vehicle_ids[opponent]).replace("_", " "), enemy, Battle.status(enemy, world["tuning"]))
+	hud.show_car(hud.enemy, "Opponent: " + _car_name(opponent), enemy, Battle.status(enemy, world["tuning"]))
 	hud.header.text = _with_notice("Deployment\nSeed %d" % battle_seed)
 	var error := _deploy_error()
-	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nK save copy   L load designs\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
+	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nB workshop   K save copy   L load designs\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
 	hud.show_note("The opponent's position is hidden\nuntil you start.")
 
 
@@ -243,10 +273,10 @@ func _deploy_input(event: InputEvent) -> void:
 
 
 func _update_hud(impacts: Array) -> void:
-	var names := {"player": "You: " + vehicle_ids[vehicle], "target": "Opponent: %s (%s)" % [vehicle_ids[opponent], "AI" if ai_on else "parked"]}
+	var names := {"player": "You: " + _car_name(vehicle), "target": "Opponent: %s (%s)" % [_car_name(opponent), "AI" if ai_on else "parked"]}
 	for id in IDS:
 		var car: Dictionary = world["vehicles"][id]
-		hud.show_car(hud.you if id == "player" else hud.enemy, names[id].replace("_", " "), car, Battle.status(car, world["tuning"]))
+		hud.show_car(hud.you if id == "player" else hud.enemy, names[id], car, Battle.status(car, world["tuning"]))
 	hud.header.text = "Round %d of %d\nSpeed %.0f -> %.0f\nSeed %d" % [round_number, world["tuning"]["round_limit"], path[0]["speed"], path[-1]["speed"], battle_seed]
 	hud.header.text = _with_notice(hud.header.text)
 	var lines := []
@@ -267,12 +297,18 @@ func _update_hud(impacts: Array) -> void:
 		if hit["kind"] == "impact" and hit["vehicle"] == "player":
 			lines.append("Predicted crash: %d on the %s" % [hit["damage"], ZONE_NAMES[hit["zone"]]])
 	lines.append("")
-	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nK save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
+	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nB workshop   K save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
 	hud.orders.text = "\n".join(lines)
 	hud.show_log(report)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The world is empty when the catalog failed to load.
+	if workshop.visible or world.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
+		_open_workshop()
+		return
 	if path.is_empty() and not deploying:
 		return
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:

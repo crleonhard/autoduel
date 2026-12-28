@@ -24,6 +24,7 @@ static func validate(design: Dictionary, catalog: Dictionary) -> Array[Dictionar
 			_add(issues, "ARMOR_LIMIT_EXCEEDED", zone, "%s armor exceeds %d" % [zone, chassis["armor_limit_per_zone"]])
 
 	var seen: Dictionary = {}
+	var copies: Dictionary = {}
 	for group in ["weapons", "equipment"]:
 		for item in design.get(group, []):
 			var id: String = item.get("instance_id", "")
@@ -35,10 +36,17 @@ static func validate(design: Dictionary, catalog: Dictionary) -> Array[Dictionar
 			if record.is_empty():
 				_add(issues, "INVALID_REFERENCE", location, "Unknown ID %s" % item.get("catalog_id"))
 				continue
+			var catalog_id: String = item["catalog_id"]
+			copies[catalog_id] = copies.get(catalog_id, 0) + 1
+			if copies[catalog_id] > record.get("max_per_vehicle", INF):
+				_add(issues, "TOO_MANY_COPIES", location, "Only %d %s per car" % [record["max_per_vehicle"], record["name"]])
 			var allowed: Array = record.get("allowed_locations", LOCATIONS)
 			# Internal mounts have no direct-fire arc.
 			if not location in LOCATIONS or not location in allowed or (group == "weapons" and location == "internal"):
 				_add(issues, "INVALID_MOUNT", location, "%s cannot be mounted at '%s'" % [record["name"], location])
+
+	if design.get("weapons", []).is_empty():
+		_add(issues, "NO_WEAPONS", "vehicle", "The car has no weapons", "warning")
 
 	var stats := Calculator.calculate(design, catalog)
 	if not chassis.is_empty():

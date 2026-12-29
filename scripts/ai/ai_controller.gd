@@ -12,10 +12,23 @@ var profile: Dictionary
 var last_seen := {}
 var quiet := 0 # rounds in a row without firing
 var last_ammo := -1
+var counted_step := -1
+var aggressive_profile: Dictionary
+var levels: Dictionary
 
 
-func _init(name: String = "aggressive") -> void:
-	profile = JSON.parse_string(FileAccess.get_file_as_string(TUNING_PATH))[name]
+func _init(name: String = "aggressive", level: String = "hard") -> void:
+	var tuning: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TUNING_PATH))
+	aggressive_profile = tuning[name]
+	levels = tuning["levels"]
+	set_level(level)
+
+
+## Difficulty changes only how this driver chooses; the rules are the same for
+## both cars. What a level does not set comes from the profile.
+func set_level(level: String) -> void:
+	profile = aggressive_profile.duplicate()
+	profile.merge(levels[level], true)
 
 
 ## Returns two segment orders, each with the same weapon orders.
@@ -35,11 +48,56 @@ func plan(world: Dictionary, id: String) -> Array:
 				best = candidate
 	var weapons := _weapon_orders(belief, id, best["orders"])
 	var smoke := _smoke_orders(belief, id)
-	return best["orders"].map(func(o):
+	return _drive(best["orders"], world, id).map(func(o):
 		var order: Dictionary = o.duplicate()
 		order["weapons"] = weapons
 		order["smoke"] = smoke
 		return order)
+
+
+const THROTTLES := ["reverse", "brake", "coast", "maintain", "accelerate"]
+
+
+## An easier driver means to make the same moves but judges them poorly: each
+## throttle and steering intensity comes out too strong or too weak. The battle's
+## seed decides, so a battle can be repeated.
+func _drive(orders: Array, world: Dictionary, id: String) -> Array:
+	if profile["error_margin"] <= 0.0:
+		return orders
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([world["seed"], world["step"], id, "error"])
+	return orders.map(func(o):
+		var order: Dictionary = o.duplicate()
+		# A drift takes the neighboring setting, up or down with equal odds. Past
+		# either end of the sequence there is none, so the intended one stands.
+		var to: int = THROTTLES.find(order["throttle"])
+		if random.randf() < profile["drift_chance"]:
+			to += 1 if random.randf() < 0.5 else -1
+		if to >= 0 and to < THROTTLES.size() and THROTTLES[to] != order["throttle"]:
+			order["throttle"] = THROTTLES[to]
+		elif order["throttle"] != "maintain" and order["throttle"] != "coast":
+			order["throttle_intensity"] = _miss(order.get("throttle_intensity", 1.0), random)
+		var drift: bool = random.randf() < profile["drift_chance"]
+		if order["steering"] == "straight":
+			if drift:
+				order["steering"] = "left" if random.randf() < 0.5 else "right"
+				order["steering_intensity"] = 0.33
+		elif drift and order["steering_intensity"] <= 0.34 and random.randf() < 0.5:
+			order["steering"] = "straight"
+			order["steering_intensity"] = 0.0
+		else:
+			order["steering_intensity"] = _miss(order["steering_intensity"], random)
+		return order)
+
+
+## Off by between half the margin and all of it. An error that would pass full
+## or nothing goes the other way instead.
+func _miss(intensity: float, random: RandomNumberGenerator) -> float:
+	var margin: float = profile["error_margin"]
+	var error := random.randf_range(0.5, 1.0) * margin * (1.0 if random.randf() < 0.5 else -1.0)
+	if intensity + error > 1.0 or intensity + error <= 0.0:
+		error = -error
+	return snappedf(clampf(intensity + error, 0.05, 1.0), 0.01)
 
 
 ## Drops smoke when an armed enemy is behind, in sight and close enough, unless
@@ -66,6 +124,10 @@ func _smoke_orders(world: Dictionary, id: String) -> Dictionary:
 
 
 func _count_quiet(world: Dictionary, id: String) -> void:
+	# Planning a round again, after a change of difficulty, is not another round.
+	if world["step"] == counted_step:
+		return
+	counted_step = world["step"]
 	var ammo := 0
 	for item in world["vehicles"][id]["items"]:
 		if item["group"] == "weapons":

@@ -74,6 +74,15 @@ func _run() -> void:
 	Battle.apply_damage(hurt["vehicles"]["a"], "front", 50)
 	check(AI.new().plan(hurt, "b") == plan, "ignores hidden damage")
 
+	# Difficulty: each level plans repeatably, and changing level is the same as
+	# starting at it.
+	check(AI.new("aggressive", "hard").plan(w, "b") == plan, "hard is the default")
+	for level in ["easy", "medium"]:
+		var changed := AI.new()
+		changed.plan(w, "b")
+		changed.set_level(level)
+		check(changed.plan(w, "b") == AI.new("aggressive", level).plan(w, "b"), level + " is repeatable")
+
 	# A target behind the car makes it turn.
 	w = arena("marauder", "wasp")
 	w["vehicles"]["b"]["state"]["heading"] = 0.0

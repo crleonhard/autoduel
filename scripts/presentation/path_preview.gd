@@ -46,6 +46,9 @@ var deploying := true
 var spot := Vector2.ZERO
 var spot_heading := 0.0
 var ai_on := true
+const DIFFICULTIES := ["easy", "medium", "hard"]
+## Kept from battle to battle; H changes it.
+var difficulty := "medium"
 var driver: AI
 var round_number := 1
 ## Drives the dice and the opponent's starting spot; new for every battle.
@@ -135,6 +138,14 @@ func _design_key(keycode: Key) -> void:
 	_refresh()
 
 
+## Takes effect at once, without restarting the battle.
+func _next_difficulty() -> void:
+	difficulty = _next(DIFFICULTIES, difficulty)
+	driver.set_level(difficulty)
+	ai_plan = []
+	_refresh()
+
+
 ## Starts a new battle with the current vehicle choices.
 func _reset() -> void:
 	pan = Vector2.ZERO
@@ -159,7 +170,7 @@ func _reset() -> void:
 	smoke_orders = {}
 	report = []
 	trails = {}
-	driver = AI.new()
+	driver = AI.new("aggressive", difficulty)
 	ai_plan = []
 	enemy_path = []
 	round_number = 1
@@ -240,9 +251,9 @@ func _update_deploy_hud() -> void:
 	hud.show_car(hud.you, "You: " + _car_name(vehicle), car, Battle.status(car, world["tuning"]))
 	var enemy: Dictionary = world["vehicles"]["target"]
 	hud.show_car(hud.enemy, "Opponent: " + _car_name(opponent), enemy, Battle.status(enemy, world["tuning"]))
-	hud.header.text = _with_notice("Deployment\nSeed %d" % battle_seed)
+	hud.header.text = _with_notice("Deployment\nSeed %d\nDifficulty: %s" % [battle_seed, difficulty.capitalize()])
 	var error := _deploy_error()
-	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nB workshop   K save copy   L load designs\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
+	hud.orders.text = "%s\n\nClick to place   Arrows nudge\nQ / E turn   Enter start\nV your car   T opponent\nH difficulty\nB workshop   K save copy   L load designs\nMouse wheel zoom\nRight-drag pan   C center" % ("Ready to start" if error == "" else error)
 	hud.show_note("The opponent's position is hidden\nuntil you start.")
 
 
@@ -277,7 +288,7 @@ func _update_hud(impacts: Array) -> void:
 	for id in IDS:
 		var car: Dictionary = world["vehicles"][id]
 		hud.show_car(hud.you if id == "player" else hud.enemy, names[id], car, Battle.status(car, world["tuning"]))
-	hud.header.text = "Round %d of %d\nSpeed %.0f -> %.0f\nSeed %d" % [round_number, world["tuning"]["round_limit"], path[0]["speed"], path[-1]["speed"], battle_seed]
+	hud.header.text = "Round %d of %d\nSpeed %.0f -> %.0f\nSeed %d\nDifficulty: %s" % [round_number, world["tuning"]["round_limit"], path[0]["speed"], path[-1]["speed"], battle_seed, difficulty.capitalize()]
 	hud.header.text = _with_notice(hud.header.text)
 	var lines := []
 	for i in 2:
@@ -297,7 +308,7 @@ func _update_hud(impacts: Array) -> void:
 		if hit["kind"] == "impact" and hit["vehicle"] == "player":
 			lines.append("Predicted crash: %d on the %s" % [hit["damage"], ZONE_NAMES[hit["zone"]]])
 	lines.append("")
-	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nB workshop   K save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
+	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nH difficulty\nB workshop   K save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
 	hud.orders.text = "\n".join(lines)
 	hud.show_log(report)
 
@@ -328,6 +339,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		queue_redraw()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_K, KEY_L]:
 		_design_key(event.keycode)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
+		_next_difficulty()
 		return
 	if deploying:
 		if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed):
@@ -442,7 +456,7 @@ func _toggle_smoke() -> void:
 
 func _results_text(result: Dictionary) -> String:
 	var title: String = {"player": "YOU WIN", "target": "YOU LOSE", "": "DRAW"}[result["winner"]]
-	var lines := [title, "%s after %d round%s" % ["Round limit reached" if result.get("timed_out", false) else "Battle decided", round_number, "" if round_number == 1 else "s"], ""]
+	var lines := [title, "%s after %d round%s" % ["Round limit reached" if result.get("timed_out", false) else "Battle decided", round_number, "" if round_number == 1 else "s"], "Difficulty: %s" % difficulty.capitalize(), ""]
 	for id in IDS:
 		var car: Dictionary = world["vehicles"][id]
 		lines.append("%s: structure %d%%, %d shots fired" % ["You" if id == "player" else "Opponent", roundi(100.0 * car["structure"] / car["max_structure"]), stats[id]["shots"]])

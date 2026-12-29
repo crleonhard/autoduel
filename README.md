@@ -12,6 +12,10 @@ Foundation for Godot 4.x. The specifications are in `../AUTODUEL_Implementation_
 
 The tests use a plain script runner in place of GUT, so no addon is needed.
 
+## Difficulty
+
+H cycles the opponent through Easy, Medium (the default) and Hard, at any time. The rules, armor and dice are the same for both cars. On Easy and Medium the AI picks its moves as it does on Hard but drives them imprecisely: intensities come out too strong or too weak, and the throttle or steering can drift to a neighboring setting. Easy drifts every time it can, Medium about half the time. A drift past either end of the throttle settings has no effect. Settings are under `levels` in `data/tuning/ai.json`.
+
 ## Workshop
 
 B opens the workshop from the deployment or battle screen. Pick parts and armor, add items to mounts, and save. Built-in cars are never overwritten; saving a changed one makes a copy. Renaming a saved design keeps its file name. Escape goes back, and the battle in progress is kept unless a car in it was changed.

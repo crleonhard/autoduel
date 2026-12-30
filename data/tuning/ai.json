@@ -19,7 +19,7 @@
     "beam_width": 4
   },
   "levels": {
-    "easy": { "error_margin": 0.5, "drift_chance": 1.0 },
+    "easy": { "error_margin": 0.5, "drift_chance": 1.0, "accuracy_penalty": 0.25 },
     "medium": { "error_margin": 0.5, "drift_chance": 0.5 },
     "hard": { "error_margin": 0.0, "drift_chance": 0.0 }
   }

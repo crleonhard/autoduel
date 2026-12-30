@@ -123,7 +123,8 @@ static func hit_chance(world: Dictionary, shooter: Dictionary, target: Dictionar
 		chance -= world["tuning"]["weapon_damaged_accuracy_penalty"]
 	if through_smoke(world, position(shooter["state"]), position(target["state"])):
 		chance -= t["smoke_penalty"]
-	return clampf(chance, t["hit_min"], t["hit_max"])
+	# A handicap takes the same share off every shot, likely or not.
+	return clampf(chance, t["hit_min"], t["hit_max"]) * (1.0 - shooter.get("accuracy_penalty", 0.0))
 
 
 ## Point where a projectile of the given speed meets a target holding its velocity.

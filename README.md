@@ -14,7 +14,7 @@ The tests use a plain script runner in place of GUT, so no addon is needed.
 
 ## Difficulty
 
-H cycles the opponent through Easy, Medium (the default) and Hard, at any time. The rules, armor and dice are the same for both cars. On Easy and Medium the AI picks its moves as it does on Hard but drives them imprecisely: intensities come out too strong or too weak, and the throttle or steering can drift to a neighboring setting. Easy drifts every time it can, Medium about half the time. A drift past either end of the throttle settings has no effect. Settings are under `levels` in `data/tuning/ai.json`.
+H cycles the opponent through Easy, Medium (the default) and Hard, at any time. Armor, damage and dice are the same for both cars; the one exception is that on Easy every opponent shot has its hit chance reduced by 25% (a 60% shot becomes 45%). On Easy and Medium the AI picks its moves as it does on Hard but drives them imprecisely: intensities come out too strong or too weak, and the throttle or steering can drift to a neighboring setting. Easy drifts every time it can, Medium about half the time. A drift past either end of the throttle settings has no effect. A stopped car that means to accelerate or reverse still does, at the gentlest intensity if it would have drifted off that setting. Settings are under `levels` in `data/tuning/ai.json`.
 
 ## Workshop
 

@@ -48,7 +48,7 @@ func plan(world: Dictionary, id: String) -> Array:
 				best = candidate
 	var weapons := _weapon_orders(belief, id, best["orders"])
 	var smoke := _smoke_orders(belief, id)
-	return _drive(best["orders"], world, id).map(func(o):
+	return _drive(best["orders"], belief, id).map(func(o):
 		var order: Dictionary = o.duplicate()
 		order["weapons"] = weapons
 		order["smoke"] = smoke
@@ -66,14 +66,26 @@ func _drive(orders: Array, world: Dictionary, id: String) -> Array:
 		return orders
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([world["seed"], world["step"], id, "error"])
-	return orders.map(func(o):
+	var driven: Array = []
+	var speed: float = world["vehicles"][id]["state"]["speed"]
+	for o in orders:
+		if not driven.is_empty():
+			# The next segment starts at whatever speed this driving leaves.
+			var after := _try(world, id, driven, {"score": 0.0, "world": world, "best": {}})
+			speed = after["world"]["vehicles"][id]["state"]["speed"]
 		var order: Dictionary = o.duplicate()
 		# A drift takes the neighboring setting, up or down with equal odds. Past
 		# either end of the sequence there is none, so the intended one stands.
 		var to: int = THROTTLES.find(order["throttle"])
 		if random.randf() < profile["drift_chance"]:
 			to += 1 if random.randf() < 0.5 else -1
-		if to >= 0 and to < THROTTLES.size() and THROTTLES[to] != order["throttle"]:
+		# A stopped car that means to move off still does: a drift that would
+		# hold it there leaves it moving off as gently as it can.
+		var gentle: bool = is_zero_approx(speed) and order["throttle"] in ["accelerate", "reverse"] \
+				and to >= 0 and to < THROTTLES.size() and THROTTLES[to] != order["throttle"]
+		if gentle:
+			order["throttle_intensity"] = 0.33
+		elif to >= 0 and to < THROTTLES.size() and THROTTLES[to] != order["throttle"]:
 			order["throttle"] = THROTTLES[to]
 		elif order["throttle"] != "maintain" and order["throttle"] != "coast":
 			order["throttle_intensity"] = _miss(order.get("throttle_intensity", 1.0), random)
@@ -87,7 +99,8 @@ func _drive(orders: Array, world: Dictionary, id: String) -> Array:
 			order["steering_intensity"] = 0.0
 		else:
 			order["steering_intensity"] = _miss(order["steering_intensity"], random)
-		return order)
+		driven.append(order)
+	return driven
 
 
 ## Off by between half the margin and all of it. An error that would pass full

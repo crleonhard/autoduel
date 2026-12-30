@@ -142,8 +142,13 @@ func _design_key(keycode: Key) -> void:
 func _next_difficulty() -> void:
 	difficulty = _next(DIFFICULTIES, difficulty)
 	driver.set_level(difficulty)
+	_apply_handicap()
 	ai_plan = []
 	_refresh()
+
+
+func _apply_handicap() -> void:
+	world["vehicles"]["target"]["accuracy_penalty"] = driver.profile.get("accuracy_penalty", 0.0)
 
 
 ## Starts a new battle with the current vehicle choices.
@@ -171,6 +176,7 @@ func _reset() -> void:
 	report = []
 	trails = {}
 	driver = AI.new("aggressive", difficulty)
+	_apply_handicap()
 	ai_plan = []
 	enemy_path = []
 	round_number = 1

@@ -137,8 +137,40 @@ static func lead(from: Vector2, to: Vector2, motion: Vector2, speed: float) -> V
 	return to + motion * time
 
 
-## Fires every ready weapon against the same snapshot. statuses holds the
-## component state of each vehicle; events receives one record per attack.
+## Identical weapons on the same facing are linked and fire as one gun.
+static func link_key(item: Dictionary) -> String:
+	return "%s@%s" % [item["catalog_id"], item["location"]]
+
+
+## Instance ids of a car's weapons, the one that gets first claim on the round's
+## shot first, linked weapons together. A gun the driver ranked (through any of
+## its weapons) comes first, in that order; the rest follow by damage x accuracy
+## of all their weapons, equal ones as mounted.
+static func firing_order(items: Array, ranked: Array = []) -> Array:
+	var guns := {}
+	for i in items.size():
+		if items[i]["group"] != "weapons":
+			continue
+		var key := link_key(items[i])
+		if not guns.has(key):
+			guns[key] = {"value": 0.0, "first": i, "rank": ranked.size(), "ids": []}
+		var gun: Dictionary = guns[key]
+		gun["ids"].append(items[i]["instance_id"])
+		gun["value"] += items[i]["weapon"]["damage"] * items[i]["weapon"]["base_accuracy"]
+		var rank := ranked.find(items[i]["instance_id"])
+		if rank >= 0:
+			gun["rank"] = mini(gun["rank"], rank)
+	var queue: Array = guns.values().map(func(g): return [g["rank"], -g["value"], g["first"], g["ids"]])
+	queue.sort()
+	var order: Array = []
+	for entry in queue:
+		order.append_array(entry[3])
+	return order
+
+
+## Fires every ready weapon against the same snapshot, one gun (a weapon, or a
+## linked set) a car each round. statuses holds the component state of each vehicle; events receives
+## one record per attack.
 static func fire(world: Dictionary, orders: Dictionary, statuses: Dictionary, events: Array) -> Array:
 	var t: Dictionary = world["weapon_tuning"]
 	var ids: Array = world["vehicles"].keys()
@@ -149,8 +181,14 @@ static func fire(world: Dictionary, orders: Dictionary, statuses: Dictionary, ev
 		if statuses[id]["destroyed"]:
 			continue
 		var held: Dictionary = orders.get(id, {}).get("weapons", {})
-		for item in shooter["items"]:
-			if item["group"] != "weapons" or item["ammo"] <= 0 or held.get(item["instance_id"]) == "hold":
+		# A car fires one gun a round: the first with a shot takes it, and keeps
+		# it for all of its attacks.
+		var round_index: int = int(world["step"]) / int(t["round_steps"])
+		for instance_id in firing_order(shooter["items"], orders.get(id, {}).get("priority", [])):
+			var item: Dictionary = shooter["items"].filter(func(i): return i["instance_id"] == instance_id)[0]
+			if shooter.get("gun_round", -1) == round_index and shooter["gun"] != link_key(item):
+				continue
+			if item["ammo"] <= 0 or held.get(item["instance_id"]) == "hold":
 				continue
 			if statuses[id]["items"][item["instance_id"]] == "destroyed":
 				continue
@@ -170,6 +208,8 @@ static func fire(world: Dictionary, orders: Dictionary, statuses: Dictionary, ev
 				continue
 			var target: Dictionary = world["vehicles"][target_id]
 			item["window"] = window
+			shooter["gun_round"] = round_index
+			shooter["gun"] = link_key(item)
 			item["ammo"] -= 1
 			var chance := hit_chance(world, shooter, target, item, statuses[id])
 			var random := RandomNumberGenerator.new()

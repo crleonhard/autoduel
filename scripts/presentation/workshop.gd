@@ -17,6 +17,8 @@ const PARTS := {"chassis_id": ["Chassis", "chassis"], "engine_id": ["Engine", "e
 ## Errors that stop an item being added at all. Weight and power are only reported.
 const BLOCKING := {"INVALID_MOUNT": "cannot mount here", "MOUNT_LOCATION_EXCEEDED": "no room here",
 	"MOUNT_TOTAL_EXCEEDED": "no mount points left", "TOO_MANY_COPIES": "already fitted"}
+const BETTER := Color(0.4, 0.9, 0.4)
+const WORSE := Color(1.0, 0.4, 0.4)
 
 var catalog: Dictionary
 var built_in: Array
@@ -37,7 +39,10 @@ var armor_boxes := {}
 var armor_limit: Label
 var diagram: Control
 var slots: GridContainer
-var stats_label: Label
+var stats_box: VBoxContainer
+## The "+ Add" menus and their mounts, and what the pointer was last over.
+var add_menus: Array = []
+var hovered: Array = []
 var issues_box: VBoxContainer
 var message: Label
 var save_button: Button
@@ -300,7 +305,9 @@ func _build() -> void:
 	middle.add_child(slots)
 
 	var right := _column(columns, 420)
-	stats_label = _label(right, "", 16)
+	stats_box = VBoxContainer.new()
+	stats_box.add_theme_constant_override("separation", 2)
+	right.add_child(stats_box)
 	issues_box = VBoxContainer.new()
 	right.add_child(issues_box)
 	var filler := Control.new()
@@ -366,6 +373,99 @@ func _item_details(group: String, record: Dictionary) -> String:
 	return text
 
 
+# --- Totals and hover preview ------------------------------------------------
+
+## The numbers in the upper-right panel, rounded as they are shown.
+func _figures(design: Dictionary) -> Dictionary:
+	var chassis: Dictionary = catalog["chassis"][design["chassis_id"]]
+	var stats := Calculator.calculate(design, catalog)
+	# The same conversion the battle uses, so speeds match the car panels.
+	var move := Sim.params(stats)
+	var armor_total := 0
+	for zone in design["armor"]:
+		armor_total += int(design["armor"][zone])
+	return {"weight": roundi(stats["weight"]), "max_weight": roundi(chassis["max_loaded_weight"]),
+		"load": roundi(stats["weight_utilization"] * 100), "cost": roundi(stats["cost"]),
+		"speed": roundi(move["max_speed"]), "accel": snappedf(move["accel"], 0.1),
+		"handling": snappedf(stats["handling"], 0.1), "traction": snappedf(stats["traction"], 0.01),
+		"structure": roundi(stats["structure"]), "armor": armor_total,
+		"mounts": int(stats["mounts_used"]), "mount_total": int(chassis["mount_capacity_total"]),
+		"power": roundi(stats["power_demand"]), "supply": roundi(stats["power_supply"])}
+
+
+## The draft as it would be with this part fitted or this item added.
+func preview(key: String, catalog_id: String, location: String = "") -> Dictionary:
+	var trial := draft.duplicate(true)
+	if key in PARTS:
+		trial[key] = catalog_id
+	else:
+		trial[key].append({"instance_id": "trial", "catalog_id": catalog_id, "mount_location": location})
+	return trial
+
+
+## One row per figure. With a trial design, each figure that would change is
+## followed by the difference, green if it is better and red if it is worse.
+func _show_figures(trial: Dictionary) -> void:
+	var now := _figures(draft)
+	var then := now if trial.is_empty() else _figures(trial)
+	for child in stats_box.get_children():
+		stats_box.remove_child(child)
+		child.queue_free()
+	# Each entry: text, then [figure, higher is better, format, prefix] per modifier.
+	var lines := [
+		["Weight  %d / %d  (%d%%)" % [now["weight"], now["max_weight"], now["load"]],
+			["weight", false, "%+d", ""], ["max_weight", true, "%+d", "max "]],
+		["Cost  $%d" % now["cost"], ["cost", false, "%+d", ""]],
+		["Top speed  %d" % now["speed"], ["speed", true, "%+d", ""]],
+		["Acceleration  %.1f" % now["accel"], ["accel", true, "%+.1f", ""]],
+		["Handling  %.1f" % now["handling"], ["handling", true, "%+.1f", ""]],
+		["Traction  %.2f" % now["traction"], ["traction", true, "%+.2f", ""]],
+		["Structure  %d" % now["structure"], ["structure", true, "%+d", ""]],
+		["Armor points  %d" % now["armor"], ["armor", true, "%+d", ""]],
+		["Mount points  %d / %d" % [now["mounts"], now["mount_total"]],
+			["mounts", false, "%+d", "used "], ["mount_total", true, "%+d", "max "]],
+		["Power  %d / %d" % [now["power"], now["supply"]],
+			["power", false, "%+d", "used "], ["supply", true, "%+d", "max "]],
+	]
+	for line in lines:
+		var row := _row(stats_box)
+		row.add_theme_constant_override("separation", 10)
+		_label(row, line[0], 16)
+		for entry in line.slice(1):
+			var change: float = then[entry[0]] - now[entry[0]]
+			if is_zero_approx(change):
+				continue
+			var label := _label(row, entry[3] + entry[2] % change, 16)
+			var better: bool = (change > 0) == entry[1]
+			label.add_theme_color_override("font_color", BETTER if better else WORSE)
+
+
+## The part under the pointer in an open list, as [key, catalog id, location].
+func _pointed_at() -> Array:
+	for field in part_lists:
+		var menu: PopupMenu = part_lists[field].get_popup()
+		var index := menu.get_focused_item() if menu.visible else -1
+		if index >= 0:
+			return [field, part_lists[field].get_item_metadata(index), ""]
+	for entry in add_menus:
+		var menu: PopupMenu = entry[0]
+		var index := menu.get_focused_item() if menu.visible else -1
+		if index >= 0 and not menu.is_item_disabled(index):
+			var choice: Array = menu.get_item_metadata(index)
+			return [choice[0], choice[1], entry[1]]
+	return []
+
+
+# Menus have no signal for the pointer moving over an item, so look each frame.
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	var at := _pointed_at()
+	if at != hovered:
+		hovered = at
+		_show_figures({} if at.is_empty() else preview(at[0], at[1], at[2]))
+
+
 # --- Display -----------------------------------------------------------------
 
 func _refresh() -> void:
@@ -395,6 +495,7 @@ func _refresh_slots(chassis: Dictionary) -> void:
 	for child in slots.get_children():
 		slots.remove_child(child)
 		child.queue_free()
+	add_menus.clear()
 	var used: Dictionary = Calculator.calculate(draft, catalog)["mounts_by_location"]
 	for location in SLOT_ORDER:
 		var panel := PanelContainer.new()
@@ -421,6 +522,7 @@ func _refresh_slots(chassis: Dictionary) -> void:
 		add.flat = false
 		box.add_child(add)
 		var menu := add.get_popup()
+		add_menus.append([menu, location])
 		var choices: Array = []
 		for group in ["weapons", "equipment"]:
 			for id in catalog[group]:
@@ -433,30 +535,15 @@ func _refresh_slots(chassis: Dictionary) -> void:
 					"" if reason == "" else "  - " + reason], choices.size())
 				menu.set_item_disabled(choices.size(), reason != "")
 				menu.set_item_tooltip(choices.size(), _item_details(group, record))
+				menu.set_item_metadata(choices.size(), [group, id])
 				choices.append([group, id])
 		# Deferred, because adding an item rebuilds this menu.
 		menu.id_pressed.connect(func(index): add_item.call_deferred(choices[index][0], choices[index][1], location))
 
 
 func _refresh_totals(chassis: Dictionary) -> void:
-	var stats := Calculator.calculate(draft, catalog)
-	# The same conversion the battle uses, so speeds match the car panels.
-	var move := Sim.params(stats)
-	var armor_total := 0
-	for zone in draft["armor"]:
-		armor_total += draft["armor"][zone]
-	stats_label.text = "\n".join([
-		"Weight  %d / %d  (%d%%)" % [stats["weight"], chassis["max_loaded_weight"], roundi(stats["weight_utilization"] * 100)],
-		"Cost  $%d" % stats["cost"],
-		"Top speed  %d" % roundi(move["max_speed"]),
-		"Acceleration  %.1f" % move["accel"],
-		"Handling  %.1f" % stats["handling"],
-		"Traction  %.2f" % stats["traction"],
-		"Structure  %d" % stats["structure"],
-		"Armor points  %d" % armor_total,
-		"Mount points  %d / %d" % [stats["mounts_used"], chassis["mount_capacity_total"]],
-		"Power  %d / %d" % [stats["power_demand"], stats["power_supply"]],
-	])
+	hovered = []
+	_show_figures({})
 	for child in issues_box.get_children():
 		issues_box.remove_child(child)
 		child.queue_free()

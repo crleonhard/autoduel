@@ -202,8 +202,7 @@ func _try(belief: Dictionary, id: String, orders: Array, parent: Dictionary) -> 
 			score += -hit["damage"] * profile["own_crash_cost"] if hit["vehicle"] == id else hit["damage"] * profile["ram_value"]
 		if n % SAMPLE_STEPS == 0:
 			_sample(world, id, shots)
-	for key in shots:
-		score += shots[key] - parent["best"].get(key, 0.0)
+	score += _fire_value(shots) - _fire_value(parent["best"])
 	if world["vehicles"][id]["state"]["skid"] == "spinout":
 		score -= profile["spinout_cost"]
 	var total: float = score + (parent["score"] - parent.get("position", 0.0))
@@ -233,8 +232,27 @@ func _sample(world: Dictionary, id: String, shots: Dictionary) -> void:
 				if shooter_id != id:
 					value *= -profile["caution"]
 				var window: int = (int(world["step"]) - 1) * int(weapon["attacks_per_round"]) / int(world["weapon_tuning"]["round_steps"])
-				var key := "%s %s %d" % [shooter_id, item["instance_id"], window]
+				var key := "%s %s %s %d" % [shooter_id, Weapons.link_key(item), item["instance_id"], window]
 				shots[key] = value if not shots.has(key) else (maxf(shots[key], value) if value > 0.0 else minf(shots[key], value))
+
+
+## Each car fires only one gun (linked weapons together) in a round, so only the
+## one that does most for its owner counts. A plan covers one round.
+func _fire_value(shots: Dictionary) -> float:
+	var guns := {}
+	for key in shots:
+		# Drop the window and the weapon, leaving "car gun".
+		var gun: String = key.get_slice(" ", 0) + " " + key.get_slice(" ", 1)
+		guns[gun] = guns.get(gun, 0.0) + shots[key]
+	var cars := {}
+	for gun in guns:
+		var car: String = gun.substr(0, gun.rfind(" "))
+		if absf(guns[gun]) > absf(cars.get(car, 0.0)):
+			cars[car] = guns[gun]
+	var value := 0.0
+	for car in cars:
+		value += cars[car]
+	return value
 
 
 ## How good it is to end up here: near, facing the enemy, with room ahead.

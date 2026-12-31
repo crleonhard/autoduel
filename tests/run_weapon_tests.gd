@@ -60,7 +60,11 @@ func _run() -> void:
 	w = duel(100.0)
 	w["vehicles"]["b"]["state"]["heading"] = PI
 	events = run(w, 60)
-	check(shots(events, "b").size() == 6 and item(w, "b", "w1")["ammo"] == 42 and item(w, "b", "w2")["ammo"] == 42, "three shots a round from each machine gun")
+	check(shots(events, "b").size() == 6 and item(w, "b", "w1")["ammo"] == 42 and item(w, "b", "w2")["ammo"] == 42, "linked machine guns fire together")
+	w = duel(100.0)
+	w["vehicles"]["b"]["state"]["heading"] = PI
+	check(shots(run(w, 60, {"b": {"weapons": {"w1": "hold"}}}), "b").size() == 3, "one of a linked pair can be held")
+	_one_gun()
 	check(shots(run(duel(100.0), 60, {"a": {"weapons": {"w1": "hold"}}}), "a").is_empty(), "hold")
 	check(shots(run(duel(520.0), 60), "a").is_empty(), "out of range")
 	w = duel(100.0)
@@ -132,6 +136,25 @@ func _run() -> void:
 	check(hits.size() == 1 and hits[0]["damage"] > 15.0 and hits[0]["damage"] < 24.0, "splash falloff")
 
 	_turret()
+
+
+## The autocannon is on the front; a second gun is added beside it.
+func _one_gun() -> void:
+	var design: Dictionary = catalog["vehicles"]["marauder"].duplicate(true)
+	design["id"] = "two_front"
+	design["weapons"][1]["mount_location"] = "front"
+	catalog["vehicles"]["two_front"] = design
+	var w := duel(100.0, "two_front")
+	run(w, 60)
+	check(item(w, "a", "w1")["ammo"] == 19 and item(w, "a", "w2")["ammo"] == 60, "the harder-hitting gun has first claim")
+	w = duel(100.0, "two_front")
+	run(w, 60, {"a": {"priority": ["w2"]}})
+	check(item(w, "a", "w1")["ammo"] == 20 and item(w, "a", "w2")["ammo"] < 60, "a ranked gun goes first")
+	var attacks: int = 60 - item(w, "a", "w2")["ammo"]
+	check(attacks == int(item(w, "a", "w2")["weapon"]["attacks_per_round"]), "it keeps all its attacks")
+	run(w, 60, {"a": {"weapons": {"w2": "hold"}}})
+	check(item(w, "a", "w1")["ammo"] == 19, "holding it lets the other fire next round")
+	catalog["vehicles"].erase("two_front")
 
 
 func _turret() -> void:

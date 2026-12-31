@@ -40,6 +40,8 @@ var ai_plan: Array = []
 var enemy_path: Array[Dictionary] = []
 var stats := {}
 var weapon_orders := {}
+## Weapons the player has ranked, first claim on the round's shot first.
+var weapon_priority: Array = []
 var smoke_orders := {}
 var field := {}
 var deploying := true
@@ -172,6 +174,7 @@ func _reset() -> void:
 		stats[id] = {"shots": 0, "weapon": 0, "crash": 0}
 	segment = 0
 	weapon_orders = {}
+	weapon_priority = []
 	smoke_orders = {}
 	report = []
 	trails = {}
@@ -301,10 +304,23 @@ func _update_hud(impacts: Array) -> void:
 		var o: Dictionary = orders[i]
 		lines.append("%s Segment %d: %s %.2f, %s %.2f" % [">" if i == segment else "   ", i + 1, o["throttle"], o["throttle_intensity"], o["steering"], o["steering_intensity"]])
 	var number := 1
+	# One entry per gun, first claim first.
+	var ranks: Array = []
+	var links := {}
+	var items: Array = world["vehicles"]["player"]["items"]
+	for id in Weapons.firing_order(items, weapon_priority):
+		var key: String = Weapons.link_key(items.filter(func(i): return i["instance_id"] == id)[0])
+		if not key in ranks:
+			ranks.append(key)
+		links[key] = links.get(key, 0) + 1
 	for item in world["vehicles"]["player"]["items"]:
 		if item["group"] == "weapons":
 			var mount: String = " (%s)" % Hud.MOUNTS[item["location"]] if Hud.MOUNTS.has(item["location"]) else ""
 			lines.append("%d  %s%s: %s" % [number, item["weapon"]["name"], mount, weapon_orders.get(item["instance_id"], "fire").to_upper()])
+			if links[Weapons.link_key(item)] > 1:
+				lines[-1] += "  linked"
+			if ranks.size() > 1:
+				lines[-1] += "  (priority %d)" % (ranks.find(Weapons.link_key(item)) + 1)
 			number += 1
 		elif item.has("smoke"):
 			lines.append("0  Smoke: %s" % ("DEPLOY" if smoke_orders.get(item["instance_id"], false) else "hold"))
@@ -314,7 +330,7 @@ func _update_hud(impacts: Array) -> void:
 		if hit["kind"] == "impact" and hit["vehicle"] == "player":
 			lines.append("Predicted crash: %d on the %s" % [hit["damage"], ZONE_NAMES[hit["zone"]]])
 	lines.append("")
-	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nH difficulty\nB workshop   K save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
+	lines.append("Tab segment   Q throttle   W intensity\nA / S / D steer   E steer intensity\n1-9 fire/hold   0 smoke   Enter commit\nShift+1-9 top priority (one gun a round)\nP last paths (%s)   F AI/parked\nI opponent plan (%s)\nV your car   T opponent   R reset\nH difficulty\nB workshop   K save copy   L load designs\nRight-drag pan   C center" % ["on" if show_trails else "off", "on" if show_plan else "off"])
 	hud.orders.text = "\n".join(lines)
 	hud.show_log(report)
 
@@ -365,7 +381,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_A: o["steering"] = STEERING[1]
 		KEY_S: o["steering"] = STEERING[0]
 		KEY_D: o["steering"] = STEERING[2]
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9: _toggle(event.keycode - KEY_1)
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			if event.shift_pressed:
+				_prioritize(event.keycode - KEY_1)
+			else:
+				_toggle(event.keycode - KEY_1)
 		KEY_0: _toggle_smoke()
 		KEY_P: show_trails = not show_trails
 		KEY_I: show_plan = not show_plan
@@ -394,6 +414,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _orders(half: int, plan: Array = []) -> Dictionary:
 	var player: Dictionary = orders[half].duplicate()
 	player["weapons"] = weapon_orders
+	player["priority"] = weapon_priority
 	player["smoke"] = smoke_orders
 	var held := {}
 	for item in world["vehicles"]["target"]["items"]:
@@ -475,8 +496,22 @@ func _results_text(result: Dictionary) -> String:
 func _toggle(index: int) -> void:
 	var weapons: Array = world["vehicles"]["player"]["items"].filter(func(item): return item["group"] == "weapons")
 	if index < weapons.size():
-		var id: String = weapons[index]["instance_id"]
-		weapon_orders[id] = "fire" if weapon_orders.get(id) == "hold" else "hold"
+		# Linked weapons are switched together.
+		var order: String = "fire" if weapon_orders.get(weapons[index]["instance_id"]) == "hold" else "hold"
+		for item in weapons:
+			if Weapons.link_key(item) == Weapons.link_key(weapons[index]):
+				weapon_orders[item["instance_id"]] = order
+
+
+## Moves a weapon to the front of the queue; the others keep their order.
+func _prioritize(index: int) -> void:
+	var items: Array = world["vehicles"]["player"]["items"]
+	var weapons: Array = items.filter(func(item): return item["group"] == "weapons")
+	if index < weapons.size():
+		weapon_priority = Weapons.firing_order(items, weapon_priority)
+		var linked: Array = weapons.filter(func(item): return Weapons.link_key(item) == Weapons.link_key(weapons[index]))
+		linked = linked.map(func(item): return item["instance_id"])
+		weapon_priority = linked + weapon_priority.filter(func(id): return not id in linked)
 
 
 func _next(list: Array, value: Variant) -> Variant:

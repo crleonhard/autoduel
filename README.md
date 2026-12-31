@@ -16,9 +16,13 @@ The tests use a plain script runner in place of GUT, so no addon is needed.
 
 H cycles the opponent through Easy, Medium (the default) and Hard, at any time. Armor, damage and dice are the same for both cars; the one exception is that on Easy every opponent shot has its hit chance reduced by 25% (a 60% shot becomes 45%). On Easy and Medium the AI picks its moves as it does on Hard but drives them imprecisely: intensities come out too strong or too weak, and the throttle or steering can drift to a neighboring setting. Easy drifts every time it can, Medium about half the time. A drift past either end of the throttle settings has no effect. A stopped car that means to accelerate or reverse still does, at the gentlest intensity if it would have drifted off that setting. Settings are under `levels` in `data/tuning/ai.json`.
 
+## Weapons
+
+A car fires only one gun a round. Identical weapons on the same facing (or both in the turret) are linked at no cost: they count as one gun, fire together, and are switched and ranked together. The first weapon set to FIRE that gets a shot takes it, and keeps it for all of its attacks that round. When two get a shot at the same moment, priority decides: by default the higher damage x accuracy, added up across linked weapons. In battle, 1-9 toggle Fire/Hold and Shift+1-9 gives a weapon top priority. Choices last until the next battle.
+
 ## Workshop
 
-B opens the workshop from the deployment or battle screen. Pick parts and armor, add items to mounts, and save. Built-in cars are never overwritten; saving a changed one makes a copy. Renaming a saved design keeps its file name. Escape goes back, and the battle in progress is kept unless a car in it was changed.
+B opens the workshop from the deployment or battle screen. Pick parts and armor, add items to mounts, and save. Built-in cars are never overwritten; saving a changed one makes a copy. Renaming a saved design keeps its file name. Point at a part in an open list to see how it would change the figures at the top right (green is better, red is worse). Escape goes back, and the battle in progress is kept unless a car in it was changed.
 
 ## Saved designs
 
